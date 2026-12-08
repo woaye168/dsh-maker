@@ -72,17 +72,18 @@ function resolveMcpConfig(config, managedNode = resolveManagedNode(config)) {
  * Prefer DSH's ordinary managed Node for detached services on Desktop. Users
  * can override it through mcp.env.TAPTAP_MAKER_NODE_BIN or their own config.
  */
-function resolveManagedNode(config) {
+export function resolveManagedNode(config, execPath = process.execPath) {
   const explicit = config?.mcp?.env?.TAPTAP_MAKER_NODE_BIN;
   if (explicit) return explicit;
   if (process.platform !== 'win32') return undefined;
-  const filename = path.basename(process.execPath).toLowerCase();
+  const filename = path.basename(execPath).toLowerCase();
   if (['node', 'node.exe', 'nodejs', 'nodejs.exe'].includes(filename)) return undefined;
   const root = process.env.DSH_INSTALL_DIR;
   if (!root) return undefined;
-  const candidate = path.join(
-    path.dirname(path.dirname(root)),
-    'resources', 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node.exe'
+  const asarRoot = path.dirname(path.dirname(path.dirname(path.dirname(path.dirname(root)))));
+  const candidate = path.resolve(
+    asarRoot,
+    'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node.exe'
   );
   return existsSync(candidate) ? candidate : undefined;
 }

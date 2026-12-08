@@ -53,6 +53,8 @@
 4. 在会话 shell 检查随包 CLI：
 
    ```powershell
+   & $env:DSH_NODE_EXECUTABLE $env:DSH_TAPTAP_MAKER_BIN doctor --target-dir "<项目绝对路径>" --json
+   ```
 
 5. 项目初始化和新应用创建均需按 `taptap-maker-dsh` 工作流进行；已绑定目录不要重复初始化。
 

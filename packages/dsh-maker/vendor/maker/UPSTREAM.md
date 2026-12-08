@@ -3,7 +3,7 @@
 - Upstream package: `@taptap/maker@0.0.42`
 - Local artifact version: `0.0.42-dsh.1`
 - Upstream source base: `taptap/instant-games-open-mcp` commit `f5defacb8a8f4c8df516f1a6e4b29c823a995115`
-- Fork changes: Windows PowerShell extraction falls back to the existing zip-slip-safe Python extractor; initialization reports incomplete dev-kit preparation explicitly; detached console, preview, embedded proxy and runtime-log processes can use an existing ordinary Node via `TAPTAP_MAKER_NODE_BIN`; runtime-log watcher failures preserve a successful remote build result.
+- Fork changes: Windows PowerShell extraction falls back to the existing zip-slip-safe Python extractor; initialization reports incomplete dev-kit preparation explicitly; detached console, preview, embedded proxy and runtime-log processes preserve `ELECTRON_RUN_AS_NODE` and can use an existing ordinary Node via `TAPTAP_MAKER_NODE_BIN`; runtime-log watcher failures preserve a successful remote build result.
 
 `runtime/maker.js` is the self-contained bundle built from this fork. `docs/` and `skills/` retain the corresponding upstream package resources. The original `bin/taptap-maker` now points to `runtime/maker.js`. Do not overwrite this directory with a plain `npm install @taptap/maker`; that would discard the fork changes.
 

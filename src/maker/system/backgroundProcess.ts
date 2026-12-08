@@ -6,6 +6,7 @@ import { processPresence } from './processPresence.js';
 const WINDOWS_ENV_KEYS = new Set([
   'APPDATA',
   'COMSPEC',
+  'ELECTRON_RUN_AS_NODE',
   'FRAMECRATE_STUDIO_DIR',
   'HOME',
   'LOCALAPPDATA',

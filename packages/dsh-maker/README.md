@@ -74,7 +74,7 @@ DSH 会热重载 patch。验证请在 **Plugins** 页面确认 `@local/dsh-maker
 - **每次项目相关的 Maker 工具调用都要显式传 `target_dir`**（DSH 不广播 MCP Roots）。
 - **MCP Resources 按当前能力使用**：状态优先用 `maker_status_lite`。当前 DSH 提供 `read_mcp_resource`，可以读取 `maker://status`；广告任务必须先读 `maker://ads-integration-guide`，再按工作流调用 `get_ad_config`。旧版没有资源工具时才跳过资源读取。
 - 工程根 `AGENTS.md`（含 Maker 管理策略块）由 DSH 自动加载，无需额外操作。
-- 一次性初始化（登录 / 选 app / clone）走 `& $env:DSH_NODE_EXECUTABLE $env:DSH_TAPTAP_MAKER_BIN init`（该变量由本插件
+- 一次性初始化（登录 / 选 app / clone）走 `& $env:DSH_NODE_EXECUTABLE $env:DSH_TAPTAP_MAKER_BIN init --skip-mcp-install`（该变量由本插件
   注入；若运行在未装本插件的客户端才退回
   `npx -y --package @taptap/maker@<版本> taptap-maker init`）。
   高频远端开发循环（状态 / 构建 / 提交 / 推送 / 远端预览）只有在用户明确要求时才用 MCP

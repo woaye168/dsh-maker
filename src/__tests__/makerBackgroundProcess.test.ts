@@ -113,6 +113,11 @@ test('forwards the configured ordinary Node executable to background services', 
     .toMatchObject({ TAPTAP_MAKER_NODE_BIN: 'C:\\Runtime\\node.exe' });
 });
 
+test('preserves Electron Node mode only when the existing launcher requires it', () => {
+  expect(selectWindowsBackgroundEnvironment({ ELECTRON_RUN_AS_NODE: '1' }))
+    .toMatchObject({ ELECTRON_RUN_AS_NODE: '1' });
+});
+
 test.each(['preview', 'console'])('%s uses the Windows broker at execution time', async (kind) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maker-broker-'));
   const child = Object.assign(new EventEmitter(), {

@@ -39,6 +39,7 @@ import {
   loadPat,
   loadTapAuth,
 } from '../storage.js';
+import { listMakerProjects } from '../cli/projects.js';
 import { resolveMakerManagedNodePath } from '../system/managedNode.js';
 
 import {

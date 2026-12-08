@@ -261,9 +261,7 @@ Runtime 参数仅携带用户标识和测试服路由。停止只关闭本地 Ru
 
 ### Node 来源与 Windows 启动排查
 
-Maker 启动本地预览时优先复用当前宿主进程的 Node.js；只有宿主 Node 不可用时才回退到系统
-Node.js。系统 Node 本身不是失败证据，不要仅因为路径来自系统或 WorkBuddy 之外就要求用户切换
-Node、修改 PATH 或重装环境。
+Maker 本地预览使用当前宿主进程的 Node.js。若桌面宿主通过 Electron 提供 Node 能力，插件会为后台 Maker 服务选择随 DSH 提供的普通 Node 运行时；不支持自动查找 PATH 上的另一份系统 Node。需要明确指定时，在插件的 `mcp.env.TAPTAP_MAKER_NODE_BIN` 中填写已存在的绝对 Node 可执行路径。路径来源本身不是失败证据，应结合实际进程、日志和错误判断。
 
 正常路径只用 Node 启动 Runtime，不调用 WMI/CIM、隐藏 PowerShell 或 EncodedCommand。
 
