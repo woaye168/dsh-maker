@@ -39,7 +39,8 @@ import {
   loadPat,
   loadTapAuth,
 } from '../storage.js';
-import { listMakerProjects } from '../cli/projects.js';
+import { resolveMakerManagedNodePath } from '../system/managedNode.js';
+
 import {
   inspectMakerDirectoryGitStatus,
   inspectMakerRemoteSyncStatus,
@@ -2602,7 +2603,7 @@ export function resolveEmbeddedProxyCommand(options?: { makerEntry?: string }): 
   }
 
   return {
-    command: process.execPath,
+    command: resolveMakerManagedNodePath(),
     args: [path.resolve(makerEntry), '__maker-proxy'],
   };
 }
@@ -3169,6 +3170,16 @@ async function attachBuildSuccessSideEffects(
   return attachRuntimeLogWatch(withPreview, options.startRuntimeLogWatch);
 }
 
+export async function attachMakerBuildSuccessSideEffectsForTest(
+  buildResult: RemoteBuildResult,
+  options: {
+    refreshPreview?: RefreshMakerPreview;
+    startRuntimeLogWatch?: StartRuntimeLogWatch;
+  }
+): Promise<RemoteBuildResult> {
+  return attachBuildSuccessSideEffects(buildResult, options);
+}
+
 function isRemoteToolError(result: unknown): boolean {
   return Boolean(result && typeof result === 'object' && (result as { isError?: unknown }).isError);
 }
@@ -3222,7 +3233,7 @@ async function attachRuntimeLogWatch(
       ...buildResult,
       runtimeLogWatch: {
         started: false,
-        command: formatRuntimeLogWatchCommand(buildResult).text,
+        command: 'unavailable: runtime log watcher did not start',
         runtimeLog: getRuntimeLogFilePath(buildResult.projectRoot),
         error: error instanceof Error ? error.message : String(error),
       },
@@ -3466,7 +3477,7 @@ function waitForSpawnError(child: ChildProcess): Promise<Error | undefined> {
   });
 }
 
-function formatRuntimeLogWatchCommand(buildResult: RemoteBuildResult): {
+export function formatRuntimeLogWatchCommand(buildResult: RemoteBuildResult): {
   command: string;
   args: string[];
   text: string;
@@ -3485,10 +3496,11 @@ function formatRuntimeLogWatchCommand(buildResult: RemoteBuildResult): {
     '--server-url',
     buildResult.serverUrl,
   ];
+  const command = resolveMakerManagedNodePath();
   return {
-    command: process.execPath,
+    command,
     args,
-    text: formatLocalShellCommand([process.execPath, ...args]),
+    text: formatLocalShellCommand([command, ...args]),
   };
 }
 

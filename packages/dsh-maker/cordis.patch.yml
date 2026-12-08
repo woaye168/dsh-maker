@@ -1,4 +1,4 @@
-# @taptap/dsh-maker bundle patch layer.
+# @local/dsh-maker bundle patch layer.
 #
 # One row: the plugin module (lib/index.js). At activation it mounts:
 #   1. the bundled Maker skills (host-plane skill-filesystem instance), and

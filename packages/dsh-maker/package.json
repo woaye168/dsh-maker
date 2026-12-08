@@ -21,8 +21,10 @@
     "skills/",
     "assets/",
     "locale/",
+    "vendor/",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "INSTALL.md"
   ],
   "keywords": [
     "deepseek-harness",
@@ -51,8 +53,7 @@
     "@deepseek-ai/cordis": "~4.1.0",
     "@deepseek-ai/dsh-mcp-client": "0.2.2-rc.5",
     "@deepseek-ai/dsh-shell-env": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-skill-filesystem": "0.2.2-rc.5",
-    "@taptap/maker": "0.0.42"
+    "@deepseek-ai/dsh-skill-filesystem": "0.2.2-rc.5"
   },
   "repository": {
     "type": "git",

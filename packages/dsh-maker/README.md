@@ -9,7 +9,7 @@ DeepSeek Harness（DSH）插件：把 [TapTap Maker](https://github.com/taptap/i
 2. **Maker 技能**：工作流 + 常用功能指南（广告 / 云存档 / 排行榜），并内置“以工程内
    `engine-docs` 为准、禁止网上搜错文档”的防错引导；
 3. **可发现的 CLI 路径**：环境变量 `DSH_TAPTAP_MAKER_BIN` 指向随包 `@taptap/maker` 的 CLI，
-   一次性 `init`/`agents update`/`mcp report` 用 `node "$DSH_TAPTAP_MAKER_BIN" <cmd>` 零网络执行。
+   一次性 `init`/`agents update`/`mcp report` 用随包 CLI 执行，不需要 npx 下载。登录、clone、拉取 app 列表和 report 本身仍会联网。
 
 本插件是仓库 DSH 集成的 **L2 形态**（bundle 插件）。它区别于已有的
 **L1 形态**（`taptap-maker install --ide dsh` 写入 `$DSH_HOME/cordis.patch.yml`）：
@@ -22,8 +22,8 @@ npx -y --package @taptap/maker@<maker-version> taptap-maker plugin inspect --cli
 npx -y --package @taptap/maker@<maker-version> taptap-maker plugin migrate --client dsh --confirm --json
 ```
 
-`<maker-version>` 使用本包 `package.json` 中 `dependencies["@taptap/maker"]` 的精确值；固定版本
-安装时直接使用对应 npm 包版本或 Release `INSTALL.md` 中已写入的命令。
+`<maker-version>` 仅用于检查/迁移旧 L1，取 vendored runtime 对应的官方上游版本。本 fork 当前为 `0.0.42`；
+实际 MCP/CLI 使用 `vendor/maker/`，不再另行下载官方 npm runtime。
 
 ## 安装
 
@@ -38,17 +38,15 @@ npm install --ignore-scripts
 # 已提交锁文件的后续安装可使用 npm ci --ignore-scripts
 ```
 
-依赖只安装在本插件目录，不修改 DSH profile 的 `package.json` 或 `pnpm-workspace.yaml`。
+- 依赖只安装在本插件目录，不修改 DSH profile 的 `package.json` 或 `pnpm-workspace.yaml`。
 
 ```text
 packages/dsh-maker/
 ```
 
-DSH 会热重载该 patch，无需重启。验证：
+DSH 会热重载 patch。验证请在 **Plugins** 页面确认 `@local/dsh-maker` 已启用且无激活错误，并检查当前会话的 `mcp__taptap-maker__*` 工具和 Maker Skills。当前 Desktop 安装不能用 `web` profile 的命令来验证。
 
-```bash
-dsh --profile web --dump-config | grep -A 20 'mcp-taptap-maker\|taptap-maker'
-```
+源码中的 Skill 文档可由 watcher 刷新；`lib/index.js`、MCP runtime 或依赖发生变化后，需要重启 Desktop，再验证实际版本和工具。
 
 ## 做了什么
 
@@ -57,39 +55,39 @@ dsh --profile web --dump-config | grep -A 20 'mcp-taptap-maker\|taptap-maker'
 - **Maker 技能**：宿主平面 `skill-filesystem` 实例（DSH 官方 repository-plugin 模式），
   `providerName: maker` + `includeDefaultRoots: false` + `bundledSkillDir: skills/`，
   只读挂载本包 `skills/` 目录，与 standard preset 的本地技能各司其职、不重复扫描项目/用户根。
-- **Maker MCP**：`@deepseek-ai/dsh-mcp-client`，通过随包依赖 `@taptap/maker` 的
-  `dist/maker.js` 启动（**绝对 Node + 包内路径**，`require.resolve` 运行时解析，不依赖 npx、
-  不绑定 profile 路径）。
-- **CLI 发现**：通过 `ctx.shellEnv` 注册 `DSH_TAPTAP_MAKER_BIN`（随包 `@taptap/maker` 的
-  `bin/taptap-maker` 绝对路径），让一次性 CLI 操作零网络、零路径猜测。
+- **Maker MCP**：通过随包 `vendor/maker/runtime/maker.js` 启动（绝对 Node + 包内路径，不依赖 npx、
+  不绑定 profile 路径）。它是基于上游 `@taptap/maker@0.0.42` 的兼容构建，版本为 `0.0.42-dsh.1`。
+- **CLI 发现**：通过 `ctx.shellEnv` 注册 `DSH_TAPTAP_MAKER_BIN`（随包 Maker CLI 的绝对路径），让一次性 CLI 操作不需要 npx 下载、不猜测路径。
 
 ### 为什么这样最贴合 DSH
 
 | 决策                                          | 理由                                                                                                                                                                                        |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 单 patch 行 + 程序内挂两个子插件              | 入口只有一个模块，路径全部用 `import.meta.url` 运行时计算，任意 profile/安装位置都正确；纯 YAML 写绝对路径会绑定机器/profile                                                                |
-| `failOnStartupError` 默认 `false`             | 本插件同时挂技能 + MCP。若 MCP 启动失败用 `true`，会连技能一起 dispose 并拖垮 DSH 启动；用 `false` 则技能仍可用、MCP 由重连自愈（失败仍会打日志，不静默）。L1 裸 MCP 行才用 `true` 快速暴露 |
+| `failOnStartupError` 默认 `false` | 本插件同时挂技能 + MCP。子插件启动失败若用 `true`，父插件会激活失败并清理技能；`false` 保留 Skills，并让 MCP 按重连策略恢复。L1 裸 MCP 行才用 `true` 快速暴露 |
 | 只用 `inject: ["shellEnv"]`                   | 技能/MCP 由两个子插件各自声明 `inject`；本插件只声明它直接使用的 `shellEnv` 服务，不无谓延迟激活                                                                                            |
 | 技能走 `skill-filesystem` + `bundledSkillDir` | 零文件复制、装插件即带技能、卸载即消失、HMR 生效，是 DSH 的“仓库插件”一等形态                                                                                                               |
-| CLI 走 `ctx.shellEnv`                         | profile 的 `node_modules/.bin` 不在 shell PATH，`shellEnv` 是 DSH 注入会话 shell 的一等通道，比 `npx` 更稳、零网络                                                                          |
+| CLI 走 `ctx.shellEnv` | profile 的 `node_modules/.bin` 不在 shell PATH，`shellEnv` 是 DSH 注入会话 shell 的一等通道，比 `npx` 更稳，启动无需 npm 下载 |
 
 ## 使用要点（DSH 特有）
 
 - **每次项目相关的 Maker 工具调用都要显式传 `target_dir`**（DSH 不广播 MCP Roots）。
-- **MCP Resources 按当前能力使用**：状态优先用 `maker_status_lite`，广告用 `get_ad_config`；
-  当前 DSH 提供 `read_mcp_resource` 时也可以读取 `maker://status`。旧版不支持该工具时才跳过资源读取。
+- **MCP Resources 按当前能力使用**：状态优先用 `maker_status_lite`。当前 DSH 提供 `read_mcp_resource`，可以读取 `maker://status`；广告任务必须先读 `maker://ads-integration-guide`，再按工作流调用 `get_ad_config`。旧版没有资源工具时才跳过资源读取。
 - 工程根 `AGENTS.md`（含 Maker 管理策略块）由 DSH 自动加载，无需额外操作。
-- 一次性初始化（登录 / 选 app / clone）走 `node "$DSH_TAPTAP_MAKER_BIN" init`（该变量由本插件
+- 一次性初始化（登录 / 选 app / clone）走 `& $env:DSH_NODE_EXECUTABLE $env:DSH_TAPTAP_MAKER_BIN init`（该变量由本插件
   注入；若运行在未装本插件的客户端才退回
   `npx -y --package @taptap/maker@<版本> taptap-maker init`）。
   高频远端开发循环（状态 / 构建 / 提交 / 推送 / 远端预览）只有在用户明确要求时才用 MCP
   工具，并始终显式传 `target_dir`；不要把本地预览请求隐式升级为远端提交或构建。
   本地控制台和本地窗口预览使用插件提供的 CLI：
 
-  ```bash
-  node "$DSH_TAPTAP_MAKER_BIN" console open --target-dir <PROJECT> --json
-  node "$DSH_TAPTAP_MAKER_BIN" preview start --target-dir <PROJECT> --json
+  ```powershell
+  & $env:DSH_NODE_EXECUTABLE $env:DSH_TAPTAP_MAKER_BIN console open --target-dir <PROJECT> --json
+  & $env:DSH_NODE_EXECUTABLE $env:DSH_TAPTAP_MAKER_BIN preview start --target-dir <PROJECT> --json
   ```
+
+  以上是 PowerShell 写法。Bash 使用 `"$DSH_NODE_EXECUTABLE" "$DSH_TAPTAP_MAKER_BIN" <cmd>`。
+  Desktop 的内嵌 Electron 在外部终端作为 Node 使用时，需要仅为该进程设置 `ELECTRON_RUN_AS_NODE=1`；DSH 会话 shell 已配置。
 
   本地预览不会提交、推送或自动启动远端构建；联网项目只复用已有登录和测试版本。具体本地
   命令是否可用以本包精确依赖的 Maker runtime 实际能力为准，不能仅因 npm 上存在更高版本
@@ -107,21 +105,26 @@ dsh --profile web --dump-config | grep -A 20 'mcp-taptap-maker\|taptap-maker'
       toolCallTimeoutMs: 3600000 # 默认 1 小时
       failOnStartupError: false # 默认 false：技能不受 MCP 启动失败影响，重连自愈
       env: {} # 可选：合并进 MCP 子进程环境
-      cwd: '' # 默认不写（保持项目无关）
 ```
+
+`cwd` 仅供受控诊断使用。不要在用户级插件配置中持久化任何项目目录；多个工作区共享该配置，每次项目调用应显式传 `target_dir`。
 
 ## 卸载
 
+当前 Desktop 在 **Plugins** 页面关闭或移除 `@local/dsh-maker`。其他独立 CLI profile 才使用：
+
 ```bash
-dsh plugin --profile web remove @local/dsh-maker
+dsh plugin --profile <profile> remove @local/dsh-maker
 ```
+
+卸载不会删除 Maker CLI 的登录凭据，也不会自动恢复旧 L1 注册。
 
 ## 排障
 
 | 现象                                 | 处理                                                                                                   |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------ |
 | `dsh plugin` 报 `pnpm not found`     | 先装 pnpm（或 `npm i -g pnpm`）                                                                        |
-| 工具列表没有 `mcp__taptap-maker__*`  | `dsh --profile web --dump-config` 确认 patch 合成；看 DSH 日志里的 `mcp-client(taptap-maker)` 重连信息 |
+| 工具列表没有 `mcp__taptap-maker__*`  | 在 Plugins 检查 `@local/dsh-maker` 激活状态；保留 `mcp-client(taptap-maker)` 日志。非 Desktop CLI 验证时才用实际 profile 的 `--dump-config` |
 | 工具调用约 60s 超时                  | 确认生效的是本插件的 1h 超时配置，而非旧的裸 `npx` 行                                                  |
 | 广告/云存档等接口用错                | 触发 `taptap-ads`/`taptap-cloud-save` 等技能，读工程内 `engine-docs`，不要网上搜索                     |
 | 与 L1 同时存在导致 `serverName` 冲突 | 运行 `plugin inspect --client dsh` 检查，再用 `plugin migrate --client dsh --confirm` 结构化禁用旧注册 |
@@ -130,16 +133,15 @@ dsh plugin --profile web remove @local/dsh-maker
 
 - 依赖 `@deepseek-ai/cordis ^4.0.1` 及配套 `@deepseek-ai/dsh-mcp-client` /
   `dsh-skill-filesystem` / `dsh-shell-env`（`^0.2.2-rc.5`，peer 锁定，随 DSH rc 版本同步升级）。
-- Maker MCP 由随包依赖的 `@taptap/maker` 提供；本 fork 的 `0.1.2` 精确依赖已发布的
-  `@taptap/maker@0.0.42`。本地控制台/预览等新能力必须先确认对应稳定 Maker artifact 已发布并
-  包含该能力，再同步 bump 依赖和插件版本；不要仅依据 npm 版本存在性，也不要让 DSH 运行时自行
+- Maker MCP 由随包 vendored runtime 提供；本 fork 的 `0.1.2` 基于上游 `@taptap/maker@0.0.42`，
+  构建版本为 `0.0.42-dsh.1`，并包含 Windows 解压后备修复。来源和构建方式见 `vendor/maker/UPSTREAM.md`。
+  包含新能力后才更新 vendored runtime，不要仅依据 npm 版本存在性，也不要让 DSH 运行时自行
   解析 npm `latest`。
 - Codex 和 WorkBuddy 不读取本包版本，也不共享本包的安装方式；它们通过各自插件市场更新。
 - 只更新 Skill 不需要更换 Maker MCP；涉及控制台、Runtime、二维码或 CLI 行为时，必须使用包含
   对应 `@taptap/maker` 版本的 DSH 插件包。
 
-## 发布与市场
+## 分发
 
-- 正式包由仓库的 `Publish DSH Maker Plugin` workflow 同时发布到 npm `latest` 和 GitHub Release。
-- `develop` 预览版只发布 GitHub prerelease，不写入 npm；`main` 稳定版才发布公开 npm 包。
 - 本 fork 通过本地目录分发；安装后如需升级，先更新源码并执行 `npm ci --ignore-scripts`，再让 DSH 重新加载插件。不要发布为上游官方包名。源码和问题反馈入口由 `package.json` 提供。
+- 上游发布 workflow 不属于当前本地 fork 的交付能力。

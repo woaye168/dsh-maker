@@ -1,35 +1,63 @@
 ---
 name: taptap-leaderboard
-description: 接入或修改 TapTap 排行榜时使用。触发词：排行榜、榜单、分数提交、submitScores、openLeaderboard、leaderboardManager、getLeaderboardManager。
+description: 为 UrhoX/Maker 游戏接入或修改云排行榜时使用。触发词：排行榜、榜单、分数提交、clientCloud、GetRankList、GetUserRank、SetInt、Add。
 ---
 
-# TapTap 排行榜接入（Maker）
+# UrhoX 云排行榜（Maker）
 
 ## 硬规则（先读）
 
-- **真相源 = 工程内 `engine-docs/recipes/sdk.md`**（及其中排行榜章节）。写代码前先读它。
-- **禁止 web_search 查 TapTap 排行榜 API**。Maker 引擎文档只在工程内，公网没有官方版；网上能搜到的是其它平台（微信小游戏等）的文档，属于错误信息源。
-- **`tap` 是全局对象**，由 TapTap 运行时自动提供：**不要 `npm install`、不要 import/require**。
+- 真相源是工程内 `engine-docs/recipes/client-cloud-score.md`；服务端排行榜读 `server-cloud-score.md`。函数签名核对 `.emmylua/ClientCloud.d.lua` 或 `ServerCloud.d.lua`。
+- 这是 UrhoX Lua 的 `clientCloud` / `serverCloud`，不是其他小游戏运行时的 `tap.getLeaderboardManager()`。禁止用 web_search 查私有 API 或安装 npm 包猜测接口。
+- 排行榜基于云变量中的整数 `iscores`，不需要额外创建服务端榜单工具。先读工程根 `AGENTS.md` 判断单机或多人。
 
-## 范围说明（重要）
+## 客户端接入
 
-- 本 DSH 会话是 **Maker MCP**，只提供**客户端（游戏内）**接入能力。
-- **服务端排行榜管理工具（`create_leaderboard`、`list_leaderboards`、`publish_leaderboard` 等）不在此会话中**（它们在独立的 TapTap 开放平台 MCP 里）。若用户需要创建/发布排行榜，说明这一点，并引导到 TapTap 开发者后台或使用配置了那个 MCP 的其它客户端。
+### 写入分数
 
-## 工作流（客户端接入）
+```lua
+clientCloud:SetInt("high_score", math.floor(score), {
+    ok = function()
+        print("分数已保存")
+    end,
+    error = function(code, reason)
+        print("分数保存失败:", code, reason)
+    end,
+    timeout = function()
+        print("分数保存超时")
+    end,
+})
+```
 
-1. 获取实例（无需安装）：
-   ```javascript
-   const leaderboardManager = tap.getLeaderboardManager();
-   ```
-2. 提交分数：`leaderboardManager.submitScores({ scores: [{ leaderboardId, score }], ... })`。
-3. 读榜单：`leaderboardManager.loadLeaderboardScores(...)` / 读取当前玩家分数 / 读取以玩家为中心的榜单（以工程文档为准的函数名与参数）。
-4. 打开榜单界面：`openLeaderboard(...)`（是否可用及形态以工程文档为准）。
-5. `leaderboardId` 来自服务端创建的排行榜；代码里不要硬造 id。只信工程内文档，按其中真实签名实现，不凭记忆写参数。
+`SetInt` 设置整数，`Add` 累加整数。传小数会被客户端截为 `0`；读取失败或超时不能按新玩家覆盖旧分。
+
+### 读取榜单
+
+```lua
+clientCloud:GetRankList("high_score", 0, 20, {
+    ok = function(items)
+        for index, item in ipairs(items) do
+            print(index, item.userId, item.iscore.high_score)
+        end
+    end,
+    error = function(code, reason)
+        print("榜单读取失败:", code, reason)
+    end,
+    timeout = function()
+        print("榜单读取超时，请提供重试入口")
+    end,
+})
+```
+
+按工程文档使用 `GetUserRank` / `GetRankTotal` 查询玩家名次和总人数。榜单没有昵称时用 `GetUserNickname`，不要自行把昵称存成云变量。日榜/周榜使用服务器时间生成带日期的 key，不依赖玩家设备时钟。
+
+## 服务端
+
+联网游戏的权威计分由服务端验证后调用 `serverCloud:SetInt/Add`，身份使用引擎认证的用户 ID。参数顺序、`GetUserRank` 返回值及限流规则与客户端有差异，必须读 `server-cloud-score.md`，不能直接复用客户端示例。
 
 ## 常见错误
 
-- `npm install`/`import` TapTap SDK——`tap` 是全局对象。
-- 用错平台 API（微信小游戏排行榜等）——以 `engine-docs` 为准。
-- 在 Maker MCP 会话里找 `create_leaderboard` 服务端工具——本会话没有，见"范围说明"。
-- 把 `docs://leaderboard/*` 当可读资源——DSH 读不了 resources，用本 skill + 工程文档。
+- 使用 `tap.getLeaderboardManager()`、`submitScores()` 或 `openLeaderboard()`——不是当前 UrhoX Lua API。
+- 使用 `Set` 保存分数却期待参与排行榜排序；整数排序使用 `SetInt` / `Add`。
+- 不写错误/超时回调、依赖设备时钟、伪造玩家身份。
+- 把资源能力当作 Lua API 文档来源。当前 DSH 可以读取 MCP 资源，但函数签名仍以随工程文档和 `.emmylua/` 为准。

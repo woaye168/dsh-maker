@@ -665,7 +665,7 @@ async function runInit(parsed: ParsedArgs, ctx: CliContext): Promise<void> {
     throw appendPatRecoveryUrl(error, parsed);
   });
   emit(ctx, 'clone', 'Maker project cloned or fetched', cloneResult);
-  await prepareDevKit(targetDir, ctx, {
+  const devKit = await prepareDevKit(targetDir, ctx, {
     finalizeGitignore: true,
     forceInstall: true,
     environment: env,
@@ -713,6 +713,7 @@ async function runInit(parsed: ParsedArgs, ctx: CliContext): Promise<void> {
     target_dir: targetDir,
     env,
     selected_app_id: selected.id,
+    dev_kit_ready: devKit.ready,
   });
   const registryWarning = registerMakerProject(targetDir);
   if (registryWarning) emit(ctx, 'project_registry_warning', registryWarning);
@@ -744,12 +745,18 @@ async function runInit(parsed: ParsedArgs, ctx: CliContext): Promise<void> {
     }
   }
 
-  emit(ctx, 'done', 'TapTap Maker initialization completed', {
+  emit(ctx, 'done', devKit.ready
+    ? 'TapTap Maker initialization completed'
+    : 'Maker project cloned, but AI dev kit preparation is incomplete', {
     target_dir: targetDir,
     app_id: selected.id,
+    dev_kit_ready: devKit.ready,
     ...(workbenchResult ? { workbench: workbenchResult } : {}),
-    next_step:
-      'Restart or reload the AI client MCP session when you want MCP tools/resources to appear.',
+    next_step: !devKit.ready
+      ? 'Run taptap-maker dev-kit update --target-dir <project> and verify that it reports success before development.'
+      : skipMcpInstall
+        ? 'Use the existing Maker MCP session with this project target_dir; do not reinstall MCP.'
+        : 'Restart or reload the AI client MCP session when you want MCP tools/resources to appear.',
   });
 }
 
@@ -2078,7 +2085,7 @@ async function prepareDevKit(
     forceInstall?: boolean;
     environment?: MakerEnvironment;
   } = {}
-): Promise<void> {
+): Promise<{ ready: boolean }> {
   const before = inspectAiDevKit(targetDir);
   if (before.ready && !options.forceInstall) {
     try {
@@ -2114,8 +2121,9 @@ async function prepareDevKit(
       emit(ctx, 'dev_kit_warning', `AI skills install failed; clone will continue\n${detail}`, {
         error: detail,
       });
+      return { ready: false };
     }
-    return;
+    return { ready: true };
   }
 
   try {
@@ -2135,11 +2143,13 @@ async function prepareDevKit(
       result.skillInstaller,
       'AI skills install failed; clone will continue'
     );
+    return { ready: result.skillInstaller?.status !== 'failed' };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     emit(ctx, 'dev_kit_warning', `AI dev kit preparation failed; clone will continue\n${detail}`, {
       error: detail,
     });
+    return { ready: false };
   }
 }
 
