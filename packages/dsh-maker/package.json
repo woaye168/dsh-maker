@@ -1,11 +1,13 @@
 {
   "name": "@local/dsh-maker",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "type": "module",
   "description": "DeepSeek Harness plugin: registers the TapTap Maker MCP server and installs Maker workflow + feature skills.",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
+    "./auth": "./dist/host/index.js",
+    "./client": "./client.js",
     "./icon": "./assets/taptap-maker.png",
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
@@ -13,10 +15,24 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
     }
   },
   "files": [
     "lib/index.js",
+    "dist/host/",
+    "client.js",
+    "src/",
+    "scripts/",
     "cordis.patch.yml",
     "skills/",
     "assets/",
@@ -49,11 +65,20 @@
     "@deepseek-ai/dsh-shell-env": "^0.2.2-rc.5",
     "@deepseek-ai/dsh-skill-filesystem": "^0.2.2-rc.5"
   },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "npm run build && node --test src/host/*.test.ts src/client/*.test.js test/*.test.js"
+  },
   "dependencies": {
     "@deepseek-ai/cordis": "~4.1.0",
     "@deepseek-ai/dsh-mcp-client": "0.2.2-rc.5",
     "@deepseek-ai/dsh-shell-env": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-skill-filesystem": "0.2.2-rc.5"
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-skill-filesystem": "0.2.2-rc.5",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.0"
   },
   "repository": {
     "type": "git",

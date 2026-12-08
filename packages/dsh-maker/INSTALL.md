@@ -3,7 +3,7 @@
 本页对应 `woaye168/dsh-maker` fork 的 `dev/0.1.2` 分支。
 
 - 本地包名：`@local/dsh-maker`
-- 插件版本：`0.1.2`
+- 插件版本：`0.2.0`
 - 随包 Maker runtime：`0.0.42-dsh.1`（基于上游 `0.0.42`）
 - 已验证 DSH：`0.2.2-rc.5`
 - 安装方式：本地源码目录（link）
@@ -14,7 +14,7 @@
 
 - DSH 当前版本与上面的已验证版本一致。其他版本需先检查 API 并重新验证，不能直接绕过兼容性检查。
 - Node.js >= 22.13、npm、Git。
-- 本机已配置能访问 TapTap Maker 的登录凭据；插件不显示或替换 PAT。
+- 本机已有 Maker 登录凭据，或在插件详情页配置 Token；鉴权操作不进入聊天或游戏源码。
 
 ## 安装
 
@@ -24,6 +24,7 @@
    git clone --branch dev/0.1.2 https://github.com/woaye168/dsh-maker.git
    cd dsh-maker/packages/dsh-maker
    npm ci --ignore-scripts
+   npm run build
    ```
 
    锁文件包含 DSH 接口依赖；Maker CLI/MCP 已 vendored 在 `vendor/maker/`。本地链接安装不会自动展开接口依赖，不能省略这一步。
@@ -48,15 +49,16 @@
 ## 验证
 
 1. 插件页应显示 **TapTap Maker**，状态为启用且无激活错误。
-2. 新会话的工具应包含 `mcp__taptap-maker__*`，Skills 应包含 `taptap-maker-dsh`。
-3. 在项目目录调用 `maker_status_lite`，显式传 `target_dir`，检查 `project: bound`。
-4. 在会话 shell 检查随包 CLI：
+2. 详情页应出现 Maker Token 鉴权面板；可读取配置状态，并按需手动保存或立即检查。
+3. 新会话的工具应包含 `mcp__taptap-maker__*`，Skills 应包含 `taptap-maker-dsh`。
+4. 在项目目录调用 `maker_status_lite`，显式传 `target_dir`，检查 `project: bound`。
+5. 在会话 shell 检查随包 CLI：
 
    ```powershell
    & $env:DSH_NODE_EXECUTABLE $env:DSH_TAPTAP_MAKER_BIN doctor --target-dir "<项目绝对路径>" --json
    ```
 
-5. 项目初始化和新应用创建均需按 `taptap-maker-dsh` 工作流进行；已绑定目录不要重复初始化。
+6. 项目初始化和新应用创建均需按 `taptap-maker-dsh` 工作流进行；已绑定目录不要重复初始化。
 
 ## 卸载与恢复
 

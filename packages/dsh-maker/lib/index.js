@@ -131,4 +131,7 @@ export async function apply(ctx, config = {}) {
     failOnStartupError: mcp.failOnStartupError,
     ...(mcp.cwd ? { cwd: mcp.cwd } : {}),
   });
+  // Register the independent Token service for the plugin detail page.
+  const auth = await import('@local/dsh-maker/auth');
+  await auth.apply(ctx);
 }

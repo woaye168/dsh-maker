@@ -5,7 +5,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { MAKER_PROJECT_POLICY_ROUTING_INDEX } from '../capabilityRouting.js';
+import { getMakerProjectPolicyRoutingIndex } from '../capabilityRouting.js';
+import { resolveMakerPluginDistribution } from '../pluginDistribution.js';
 
 export const MAKER_AGENTS_FILE = 'AGENTS.md';
 const POLICY_VERSION = '4';
@@ -123,7 +124,7 @@ function createMakerAgentsPolicyBlock(): string {
 }
 
 function createMakerAgentsPolicyBody(): string {
-  return [
+  const body = [
     '# TapTap Maker Project Asset Tool Policy',
     '',
     'This is a bound TapTap Maker project.',
@@ -132,7 +133,7 @@ function createMakerAgentsPolicyBody(): string {
     '`AGENTS.md`, `engine-docs/`, `examples/`, `templates/`, `urhox-libs/`, and installed Maker',
     'skills as the sources of truth.',
     '',
-    MAKER_PROJECT_POLICY_ROUTING_INDEX,
+    getMakerProjectPolicyRoutingIndex(),
     '',
     'Maker build workflow:',
     '',
@@ -315,6 +316,10 @@ function createMakerAgentsPolicyBody(): string {
     '`create_3d_asset` local runtime `model_files` copy/extract instructions are materialized into',
     '`assets/model`. Use `local_delivery` for the usable local model path and preserve the remote result.',
   ].join('\n');
+  if (resolveMakerPluginDistribution()?.client !== 'dsh') return body;
+  const marker = 'Maker MCP provides the following game asset generation and editing tools';
+  const end = body.indexOf(marker);
+  return end < 0 ? body : body.slice(0, end).trimEnd();
 }
 
 function hashPolicyBody(body: string): string {

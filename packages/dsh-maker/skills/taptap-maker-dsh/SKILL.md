@@ -56,7 +56,7 @@ Bash：
 | 状态 / 是否就绪                      | 调 `maker_status_lite`，显式传 `target_dir=<PROJECT>`，再按 `AGENTS.md` 的同步提示处理                                           |
 | 升级 Maker 插件                      | 在当前源码目录执行 `npm ci --ignore-scripts`，再让 DSH 重新加载插件。Skill 文档可热刷新；`lib/index.js`、MCP runtime 或依赖变化后重启 Desktop 再验证。不运行独立 MCP 安装或升级命令 |
 | 升级旧项目策略 / 工程 AGENTS 块      | 跑 `& $env:DSH_NODE_EXECUTABLE $env:DSH_TAPTAP_MAKER_BIN agents update --target-dir <PROJECT>`                                                           |
-| 打开本地控制台                       | 跑 `& $env:DSH_NODE_EXECUTABLE $env:DSH_TAPTAP_MAKER_BIN console open --target-dir <PROJECT> --json`，不触发远端构建                                     |
+| 本地构建与测试入口                 | 按用户明确要求使用随包 CLI `preview` / `validate`；本地执行不提交或推送                                                  |
 | 本地预览 / 刷新 / 停止               | 分别调用 `preview status`、`preview start`、`preview refresh` 或 `preview stop`，每次都带 `--target-dir <PROJECT>`，不提交或推送 |
 | 远端提交 / 推送 / 构建               | 先展示本地 Git 状态和变更摘要，得到对应用户意图后再调用 `maker_build_current_directory`                                          |
 | 拉取 / 更新                          | 先看本地改动；工作区有未提交内容时，先说明选项再拉取                                                                             |
@@ -85,9 +85,6 @@ Bash：
 
 - 绑定 Maker 项目（存在 `.maker-mcp/config.json`）时，远端提交/推送/构建才走
   `maker_build_current_directory`；调用时显式传当前工程的 `target_dir`。
-- 打开本地控制台和窗口预览是本地 CLI 能力，不提交、不推送、不启动远端构建。只有随包
-  Maker runtime 实际支持对应本地命令时才报告本地预览可用；不支持时说明限制并等待用户
-  明确选择远端流程。
 - 本地窗口预览不要求 Git clean；联网项目只复用已有 Maker 登录和远端测试版本，不自动上传
   Server 代码。Server 改动必须显式执行远端构建后才生效。
 - 用户明确只要求创建或推送指定 Git 分支时，按该分支执行 Git 操作。
@@ -103,6 +100,6 @@ Bash：
 - 先证据定位再修复；不自动改 trust 存储、PATH、cwd、凭证或游戏代码。
 - 疑似基础设施缺陷时，向用户询问一次；仅在用户明确同意后，通过随包 CLI `mcp report --ide dsh --target-dir <项目> --context-stdin --consent --json` 脱敏上报。绝不包含完整对话、源码、PAT/token、完整环境变量。
 
-## 创意素材工具（简要）
+## 本地资源
 
-`generate_image` / `batch_generate_images` / `edit_image` / `create_video_task` / `query_video_task` / `text_to_music` / `text_to_sound_effect` / `text_to_dialogue` / `create_3d_asset` 等，按各自 tool schema 使用；生成物落在工程 `assets/` 下并保留远程映射。3D 与配音确认类步骤必须先展示预览、等用户确认，不要自动续跑。
+需要资源时可以直接创建或生成项目文件，放入 `assets/` 对应目录，再按工程文档使用真实资源路径；需要元数据时调用 `generate_resource_meta`。不要让 Agent 依赖不可用的远端生成工具补齐资源。
