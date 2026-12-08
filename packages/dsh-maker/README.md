@@ -1,4 +1,4 @@
-# @taptap/dsh-maker
+# @local/dsh-maker
 
 DeepSeek Harness（DSH）插件：把 [TapTap Maker](https://github.com/taptap/instant-games-open-mcp)
 的本地开发闭环接入 DSH。
@@ -27,21 +27,13 @@ npx -y --package @taptap/maker@<maker-version> taptap-maker plugin migrate --cli
 
 ## 安装
 
-前置：已安装 DSH（`dsh` 命令）与 [pnpm](https://pnpm.io/)。
+前置：已安装兼容版本的 DSH 与 pnpm。本目录是官方 `@taptap/dsh-maker` 的本地兼容 fork，使用独立包名 `@local/dsh-maker`，不会覆盖上游发布渠道。
 
-```bash
-dsh plugin --profile web add @taptap/dsh-maker
+通过 DSH 的 **Plugins > Add plugin** 选择本目录，或在本目录向安装 Agent 提供其绝对路径。不要把本包发布到上游官方包名。
+
+```text
+packages/dsh-maker/
 ```
-
-headless profile 同理：
-
-```bash
-dsh plugin --profile headless add @taptap/dsh-maker
-```
-
-1024Store 使用公开 npm 包 `@taptap/dsh-maker` 作为市场安装和更新入口。需要固定版本时，在包名后
-追加版本号，例如 `@taptap/dsh-maker@<version>`。对应的 `dsh-maker-v*` GitHub Release 继续提供
-tarball 和 SHA-256，作为预览版、离线安装及排障备用入口。
 
 DSH 会热重载该 patch，无需重启。验证：
 
@@ -75,8 +67,8 @@ dsh --profile web --dump-config | grep -A 20 'mcp-taptap-maker\|taptap-maker'
 ## 使用要点（DSH 特有）
 
 - **每次项目相关的 Maker 工具调用都要显式传 `target_dir`**（DSH 不广播 MCP Roots）。
-- **DSH 不读 MCP Resources**：用 `maker_status_lite` 看状态、用 `get_ad_config` 查广告配置，
-  不要尝试读 `maker://*`。
+- **MCP Resources 按当前能力使用**：状态优先用 `maker_status_lite`，广告用 `get_ad_config`；
+  当前 DSH 提供 `read_mcp_resource` 时也可以读取 `maker://status`。旧版不支持该工具时才跳过资源读取。
 - 工程根 `AGENTS.md`（含 Maker 管理策略块）由 DSH 自动加载，无需额外操作。
 - 一次性初始化（登录 / 选 app / clone）走 `node "$DSH_TAPTAP_MAKER_BIN" init`（该变量由本插件
   注入；若运行在未装本插件的客户端才退回
@@ -112,7 +104,7 @@ dsh --profile web --dump-config | grep -A 20 'mcp-taptap-maker\|taptap-maker'
 ## 卸载
 
 ```bash
-dsh plugin --profile web remove @taptap/dsh-maker
+dsh plugin --profile web remove @local/dsh-maker
 ```
 
 ## 排障
@@ -128,9 +120,9 @@ dsh plugin --profile web remove @taptap/dsh-maker
 ## 版本兼容
 
 - 依赖 `@deepseek-ai/cordis ^4.0.1` 及配套 `@deepseek-ai/dsh-mcp-client` /
-  `dsh-skill-filesystem` / `dsh-shell-env`（`^0.1.0-rc.6`，peer 锁定，随 DSH rc 版本同步升级）。
-- Maker MCP 由随包依赖的 `@taptap/maker` 提供；稳定包当前精确依赖已发布的
-  `@taptap/maker@0.0.32`。本地控制台/预览等新能力必须先确认对应稳定 Maker artifact 已发布并
+  `dsh-skill-filesystem` / `dsh-shell-env`（`^0.2.2-rc.5`，peer 锁定，随 DSH rc 版本同步升级）。
+- Maker MCP 由随包依赖的 `@taptap/maker` 提供；本 fork 的 `0.1.2` 精确依赖已发布的
+  `@taptap/maker@0.0.42`。本地控制台/预览等新能力必须先确认对应稳定 Maker artifact 已发布并
   包含该能力，再同步 bump 依赖和插件版本；不要仅依据 npm 版本存在性，也不要让 DSH 运行时自行
   解析 npm `latest`。
 - Codex 和 WorkBuddy 不读取本包版本，也不共享本包的安装方式；它们通过各自插件市场更新。
@@ -141,4 +133,4 @@ dsh plugin --profile web remove @taptap/dsh-maker
 
 - 正式包由仓库的 `Publish DSH Maker Plugin` workflow 同时发布到 npm `latest` 和 GitHub Release。
 - `develop` 预览版只发布 GitHub prerelease，不写入 npm；`main` 稳定版才发布公开 npm 包。
-- 1024Store 使用 npm 包名 `@taptap/dsh-maker`；源码和问题反馈入口由 `package.json` 提供。
+- 本 fork 通过 GitHub 固定 commit 分发和更新；不要发布为上游官方包名。源码和问题反馈入口由 `package.json` 提供。

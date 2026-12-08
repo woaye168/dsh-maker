@@ -1,5 +1,5 @@
 /**
- * @taptap/dsh-maker — DeepSeek Harness plugin for TapTap Maker.
+ * @local/dsh-maker — DeepSeek Harness plugin for TapTap Maker.
  *
  * Mounts, at activation:
  *   1. The Maker skills (a host-plane `skill-filesystem` instance, the DSH
@@ -45,13 +45,13 @@ function resolveMakerPaths() {
   const expectedSuffix = path.join('dist', 'maker.js');
   if (!mcpEntry || !mcpEntry.endsWith(expectedSuffix)) {
     throw new Error(
-      `@taptap/dsh-maker: unexpected @taptap/maker entry "${mcpEntry}"; expected .../${expectedSuffix}`
+      `@local/dsh-maker: unexpected @taptap/maker entry "${mcpEntry}"; expected .../${expectedSuffix}`
     );
   }
   const packageRoot = path.dirname(path.dirname(mcpEntry));
   const cliEntry = path.join(packageRoot, 'bin', 'taptap-maker');
   if (!existsSync(cliEntry)) {
-    throw new Error(`@taptap/dsh-maker: @taptap/maker CLI missing at "${cliEntry}"`);
+    throw new Error(`@local/dsh-maker: @taptap/maker CLI missing at "${cliEntry}"`);
   }
   return { mcpEntry, cliEntry };
 }

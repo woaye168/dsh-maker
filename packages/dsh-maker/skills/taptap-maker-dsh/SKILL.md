@@ -10,7 +10,7 @@ TapTap Maker 是 TapTap 小游戏的本地开发与构建闭环。本 skill 是�
 ## DSH 特有约束（必须遵守）
 
 - **无 MCP Roots**：DSH 不广播工作区，每次项目相关的 Maker 工具调用都要**显式传 `target_dir`**（当前游戏工程目录）。不要依赖客户端注入的 workspace。
-- **无 MCP Resources**：DSH 只桥接 tools，读不到 `maker://status` 等资源。用工具补位：状态用 `maker_status_lite`，广告用 `get_ad_config`，不要尝试读 `maker://*` 资源。
+- **MCP Resources 按当前能力使用**：状态优先用 `maker_status_lite`，广告用 `get_ad_config`。当前 DSH 提供 `read_mcp_resource` 时也可以读取 `maker://status`；旧版不提供该工具时才跳过资源读取，不要假定所有版本都只桥接 tools。
 - **AGENTS.md 已自动加载**：工程根 `AGENTS.md`（含 Maker 管理的策略块）已由 DSH 自动注入为上下文，本 skill 不再重复其中的策略；冲突时以 `AGENTS.md` 为准。
 - 其它功能（广告/云存档/排行榜）另有专项 skill：`taptap-ads`、`taptap-cloud-save`、`taptap-leaderboard`，按需加载。
 
@@ -43,10 +43,10 @@ node "$DSH_TAPTAP_MAKER_BIN" <subcommand>
 
 | 用户意图                             | 工作流                                                                                                                           |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| 初始化 / 配置 / 继续 Maker 本地开发  | 运行 `node "$DSH_TAPTAP_MAKER_BIN" init --skip-mcp-install`（插件已提供 MCP，不重复安装）                                        |
+| 初始化 / 配置 / 继续 Maker 本地开发  | 先检查当前目录是否已绑定；未绑定才运行 `node "$DSH_TAPTAP_MAKER_BIN" init --skip-mcp-install`（插件已提供 MCP，不重复安装） |
 | clone / 下载 Maker 项目              | 走“初始化流程”（`init --skip-mcp-install`），不要直接索要 app_id                                                                 |
 | 状态 / 是否就绪                      | 调 `maker_status_lite`，显式传 `target_dir=<PROJECT>`，再按 `AGENTS.md` 的同步提示处理                                           |
-| 升级 Maker 插件                      | 走 DSH 插件渠道：`dsh plugin --profile <profile> update @taptap/dsh-maker`，不跑独立 MCP 安装                                    |
+| 升级 Maker 插件                      | 走当前 fork 的固定 commit 安装渠道，不运行独立 MCP 安装或上游官方包升级命令                                              |
 | 升级旧项目策略 / 工程 AGENTS 块      | 跑 `node "$DSH_TAPTAP_MAKER_BIN" agents update --target-dir <PROJECT>`                                                           |
 | 打开本地控制台                       | 跑 `node "$DSH_TAPTAP_MAKER_BIN" console open --target-dir <PROJECT> --json`，不触发远端构建                                     |
 | 本地预览 / 刷新 / 停止               | 分别调用 `preview status`、`preview start`、`preview refresh` 或 `preview stop`，每次都带 `--target-dir <PROJECT>`，不提交或推送 |
@@ -56,6 +56,14 @@ node "$DSH_TAPTAP_MAKER_BIN" <subcommand>
 | 预览 / 跑一下 / 看效果               | 先澄清用户要本地还是远端；本地走 CLI，不提交或推送；远端只有明确确认后才调用 `maker_build_current_directory`                     |
 | 验证代码 / 跑测试 / lint             | 不触发 Maker 远端构建，除非用户明确要求远端构建、远端运行或远端预览                                                              |
 | MCP 不可用 / proxy 超时 / 服务端错误 | 先证据诊断；疑似 MCP/proxy/客户端/服务缺陷时，询问用户一次后脱敏上报                                                             |
+
+## 初始化前检查
+
+在任意工作区收到“初始化项目”“创建项目”“继续 Maker 开发”等请求时，先以当前会话的实际工作目录为目标：
+1. 检查 `.maker-mcp/config.json` 是否存在；不要根据目录名或记忆猜测项目。
+2. 已存在时调用 `maker_status_lite` 并显式传该目录，报告已初始化状态，不重复 clone 或创建应用。
+3. 不存在且目录为空时，按用户意图走标准初始化或新建项目流程。目录非空且未绑定时，先说明官方 CLI 会保留不冲突的现有文件，再执行。
+4. 用户明确给出其他项目路径时以该路径为准；本插件不会向 MCP 自动广播 cwd。
 
 ## 新建项目
 

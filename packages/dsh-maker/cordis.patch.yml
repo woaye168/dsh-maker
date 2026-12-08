@@ -8,4 +8,4 @@
 # Optional per-row overrides live in the row `config`; see README "Configuration".
 - insert:
     - id: taptap-maker
-      name: '@taptap/dsh-maker'
+      name: '@local/dsh-maker'
