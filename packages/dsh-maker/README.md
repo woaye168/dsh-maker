@@ -31,6 +31,15 @@ npx -y --package @taptap/maker@<maker-version> taptap-maker plugin migrate --cli
 
 通过 DSH 的 **Plugins > Add plugin** 选择本目录，或在本目录向安装 Agent 提供其绝对路径。不要把本包发布到上游官方包名。
 
+本地链接安装不会展开该目录的 npm 依赖，因此添加前必须先生成锁文件并安装一次依赖：
+
+```bash
+npm install --ignore-scripts
+# 已提交锁文件的后续安装可使用 npm ci --ignore-scripts
+```
+
+依赖只安装在本插件目录，不修改 DSH profile 的 `package.json` 或 `pnpm-workspace.yaml`。
+
 ```text
 packages/dsh-maker/
 ```
@@ -133,4 +142,4 @@ dsh plugin --profile web remove @local/dsh-maker
 
 - 正式包由仓库的 `Publish DSH Maker Plugin` workflow 同时发布到 npm `latest` 和 GitHub Release。
 - `develop` 预览版只发布 GitHub prerelease，不写入 npm；`main` 稳定版才发布公开 npm 包。
-- 本 fork 通过 GitHub 固定 commit 分发和更新；不要发布为上游官方包名。源码和问题反馈入口由 `package.json` 提供。
+- 本 fork 通过本地目录分发；安装后如需升级，先更新源码并执行 `npm ci --ignore-scripts`，再让 DSH 重新加载插件。不要发布为上游官方包名。源码和问题反馈入口由 `package.json` 提供。
