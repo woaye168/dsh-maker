@@ -22,7 +22,7 @@ const status = z.object({
 
 function descriptor(name, parameters = []) {
   return {
-    id: `@local/dsh-maker#makerAuth/${name}`,
+    id: `bgd-tap-maker#makerAuth/${name}`,
     service: 'makerAuth',
     namespace: 'makerAuth',
     method: name,
@@ -36,7 +36,7 @@ function descriptor(name, parameters = []) {
     })),
     result: {
       mode: 'strict',
-      typeSymbol: `@local/dsh-maker#makerAuth/${name}:result`,
+      typeSymbol: `bgd-tap-maker#makerAuth/${name}:result`,
       create: () => status,
     },
   };
@@ -46,7 +46,7 @@ const saveInput = {
   name: 'input',
   codec: {
     mode: 'strict',
-    typeSymbol: '@local/dsh-maker#makerAuth/saveToken:input',
+    typeSymbol: 'bgd-tap-maker#makerAuth/saveToken:input',
     create: () => z.object({
       token: z.string().min(1).max(16384),
       expiresAt: z.string().datetime().optional(),
@@ -62,7 +62,7 @@ export const invocations = [
 ];
 
 export default {
-  package: '@local/dsh-maker',
+  package: 'bgd-tap-maker',
   face: 'host',
   schemas: [],
   invocations,

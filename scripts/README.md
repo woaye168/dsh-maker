@@ -15,7 +15,6 @@
 | `build-maker-ui-editor-page.mjs`  | 生成单页 UI 编辑器 HTML                           |
 | `build-ui-split-assemble.mjs`     | UI 切片产物组装                                   |
 | `package-maker-client-plugins.js` | 打包 Codex / WorkBuddy 客户端插件                 |
-| `package-maker-dsh-plugin.js`     | 打包 DSH Maker 插件                               |
 | `prepare-maker-*.js`              | 生成客户端插件目录（codex / workbuddy / 主包）    |
 | `prepare-maker-package.js`        | 准备独立 Maker npm 包                             |
 | `release-openclaw-plugin.sh`      | `npm run openclaw:pack` / `publish`               |
@@ -26,6 +25,7 @@
 `update-maker-version-policy.cjs` 回写版本策略，`release-scope.cjs` 与
 `check-release-scope.cjs` 判定改动归属，`generate-main-release-notes.cjs` 与
 `semantic-release-main-analyzer.cjs` 生成主包发布说明。规则见 `docs/CI_CD.md`。
+DSH 插件的 npm 打包、索引生成与发布流程见 `docs/DSH_PLUGIN.md`，不使用独立版本解析脚本。
 
 ## 示例资源
 

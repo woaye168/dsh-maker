@@ -1,5 +1,5 @@
 /**
- * @local/dsh-maker — DeepSeek Harness plugin for TapTap Maker.
+ * bgd-tap-maker — DeepSeek Harness plugin for TapTap Maker.
  *
  * Mounts, at activation:
  *   1. The Maker skills (a host-plane `skill-filesystem` instance, the DSH
@@ -38,7 +38,7 @@ const DEFAULT_TOOL_CALL_TIMEOUT_MS = 3600000;
 function resolveMakerPaths() {
   const makerEntry = path.join(PACKAGE_ROOT, 'vendor', 'maker', 'runtime', 'maker.js');
   if (!existsSync(makerEntry)) {
-    throw new Error(`@local/dsh-maker: vendored Maker runtime missing at "${makerEntry}"`);
+    throw new Error(`bgd-tap-maker: vendored Maker runtime missing at "${makerEntry}"`);
   }
   return { mcpEntry: makerEntry, cliEntry: makerEntry };
 }
@@ -132,6 +132,6 @@ export async function apply(ctx, config = {}) {
     ...(mcp.cwd ? { cwd: mcp.cwd } : {}),
   });
   // Register the independent Token service for the plugin detail page.
-  const auth = await import('@local/dsh-maker/auth');
+  const auth = await import('bgd-tap-maker/auth');
   await auth.apply(ctx);
 }

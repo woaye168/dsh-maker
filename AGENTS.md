@@ -16,6 +16,7 @@
 | MCP 部署、传输协议、通用环境变量        | [legacy/docs/DEPLOYMENT.md](legacy/docs/DEPLOYMENT.md)、[legacy/docs/MCP_USAGE.md](legacy/docs/MCP_USAGE.md)                                 |
 | MCP Proxy、私有参数、连接生命周期       | [src/mcp-proxy/README.md](src/mcp-proxy/README.md)、[docs/PROXY.md](docs/PROXY.md)                                                           |
 | Maker CLI、PAT、项目初始化、客户端集成  | [docs/MAKER.md](docs/MAKER.md)                                                                                                               |
+| DSH 插件、上游 runtime 同步与发布       | [docs/DSH_PLUGIN.md](docs/DSH_PLUGIN.md)、[packages/dsh-maker/vendor/maker/UPSTREAM.md](packages/dsh-maker/vendor/maker/UPSTREAM.md)         |
 | Maker 控制台                            | [docs/MAKER_CONSOLE.md](docs/MAKER_CONSOLE.md)                                                                                               |
 | Maker Canvas                            | [src/maker/canvas/README.md](src/maker/canvas/README.md)、[共享画布开发指南](packages/maker-canvas/README.md)                                |
 | 共享 UI 编辑器产物                      | [packages/maker-ui-editor/README.md](packages/maker-ui-editor/README.md)、[docs/MAKER_CONSOLE.md](docs/MAKER_CONSOLE.md)                     |
@@ -70,6 +71,16 @@ Maker bundle 入口是 `src/maker/index.ts`；主包与 legacy 服务器入口�
 - 新增 MCP tool/resource 时沿用现有 `ToolRegistration`、`ResourceRegistration` 和模块
   自动注册机制，先参考同目录实现，不要在 `legacy/open-api-mcp/server.ts` 或
   `src/maker/index.ts` 重复编排业务逻辑。
+
+### DSH Maker fork 维护边界
+
+- 修改 `packages/dsh-maker/` 或 vendored runtime 前，必须阅读 `docs/DSH_PLUGIN.md` 与
+  `packages/dsh-maker/vendor/maker/UPSTREAM.md`。不得用官方 `@taptap/maker` 包直接覆盖
+  `vendor/maker/`；上游同步必须更新基线 commit、本地改动清单和用户 Changelog。
+- 上游同步或 runtime 重建后，必须按 `UPSTREAM.md` 运行定向测试，并验证 DSH 兼容性、
+  本地核心流程和远端素材生成解耦仍成立；不得仅因上游发布新版本就升级。
+- DSH 插件发布必须保证 manifest、Changelog 和 Tag 版本一致，检查实际 npm 包内容并完成
+  干净环境安装验证。Pages/CI 成功只证明发布步骤完成，不等于插件安装或业务能力验收通过。
 
 ## 不可违反的行为约束
 

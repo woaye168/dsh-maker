@@ -11,7 +11,6 @@ const repositoryRoot = path.resolve(packageRoot, '..', '..');
 
 export const DEFAULT_MARKET_INDEX_URL = 'https://woaye168.github.io/dsh-maker/index.json';
 const RELEASE_TAG = /^dsh-maker-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)$/;
-const COMMIT = /^[0-9a-f]{40}$/;
 
 export function versionFromReleaseTag(releaseTag) {
   const match = RELEASE_TAG.exec(releaseTag || '');
@@ -40,13 +39,11 @@ function localized(locales, field) {
   return { en, zh };
 }
 
-export function createMarketIndex({ manifest, locales, releaseTag, commit, publishTimestamp }) {
+export function createMarketIndex({ manifest, locales, releaseTag, publishTimestamp }) {
   const version = versionFromReleaseTag(releaseTag);
   if (manifest.version !== version) {
     throw new Error(`Release tag ${releaseTag} does not match package version ${manifest.version}`);
   }
-  if (!COMMIT.test(commit || ''))
-    throw new Error('A lowercase 40-character commit SHA is required');
   if (!Number.isInteger(publishTimestamp) || publishTimestamp < 0) {
     throw new Error('publishTimestamp must be a non-negative integer number of Unix seconds');
   }
@@ -59,10 +56,10 @@ export function createMarketIndex({ manifest, locales, releaseTag, commit, publi
 
   return {
     format: 1,
-    title: { en: 'Woaye DSH plugins', zh: 'Woaye 的 DSH 插件' },
+    title: { en: 'BGD Plugin Center', zh: 'BGD插件中心' },
     description: {
-      en: 'Community DeepSeek Harness plugins maintained by woaye168.',
-      zh: '由 woaye168 维护的 DeepSeek Harness 社区插件。',
+      en: 'DeepSeek Harness plugins maintained by BGD.',
+      zh: '由 BGD 维护的 DeepSeek Harness 插件。',
     },
     metadata: {
       categories: {
@@ -78,7 +75,7 @@ export function createMarketIndex({ manifest, locales, releaseTag, commit, publi
         title,
         description,
         icon: './icon.png',
-        author: 'woaye168',
+        author: 'BGD',
         homepage: `${repository}/tree/${releaseTag}/${directory}`,
         repository: { url: repository, directory },
         metadata: {
@@ -90,7 +87,7 @@ export function createMarketIndex({ manifest, locales, releaseTag, commit, publi
           {
             version,
             publishTimestamp,
-            source: { type: 'git', url: repository, commit, path: directory },
+            source: { type: 'npm' },
             engines,
           },
         ],
@@ -166,7 +163,6 @@ async function main() {
     manifest,
     locales: { en, zh },
     releaseTag,
-    commit,
     publishTimestamp,
   });
   const { install } = await writeMarketIndex({

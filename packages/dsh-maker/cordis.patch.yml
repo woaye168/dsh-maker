@@ -1,4 +1,4 @@
-# @local/dsh-maker bundle patch layer.
+# bgd-tap-maker bundle patch layer.
 #
 # One row: the plugin module (lib/index.js). At activation it mounts:
 #   1. the bundled Maker skills (host-plane skill-filesystem instance), and
@@ -8,4 +8,4 @@
 # Optional per-row overrides live in the row `config`; see README "Configuration".
 - insert:
     - id: taptap-maker
-      name: '@local/dsh-maker'
+      name: 'bgd-tap-maker'

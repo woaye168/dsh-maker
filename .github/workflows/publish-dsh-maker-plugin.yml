@@ -15,13 +15,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: dsh-maker-pages
+  group: dsh-maker-release
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Test plugin and build market index
+  publish:
+    name: Test, publish npm package, and build index
     runs-on: ubuntu-latest
+    environment: dsh_npm_publish
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      tarball: ${{ steps.release.outputs.tarball }}
     steps:
       - name: Checkout release tag
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -30,6 +34,7 @@ jobs:
           fetch-depth: 0
 
       - name: Validate release identity
+        id: identity
         shell: bash
         env:
           REQUESTED_TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
@@ -43,21 +48,20 @@ jobs:
             echo "::error::Checkout does not match the requested release tag."
             exit 1
           fi
-
-      - name: Verify pinned Git package entry points
-        shell: bash
-        run: |
-          set -euo pipefail
-          required_paths=(
-            packages/dsh-maker/lib/index.js
-            packages/dsh-maker/client.js
-            packages/dsh-maker/dist/host/index.js
-            packages/dsh-maker/vendor/maker/runtime/maker.js
-            packages/dsh-maker/cordis.patch.yml
-          )
-          for required_path in "${required_paths[@]}"; do
-            git ls-files --error-unmatch "$required_path" >/dev/null
-          done
+          version="${REQUESTED_TAG#dsh-maker-v}"
+          manifest_version="$(node -p "require('./packages/dsh-maker/package.json').version")"
+          package_name="$(node -p "require('./packages/dsh-maker/package.json').name")"
+          if [[ "$manifest_version" != "$version" ]]; then
+            echo "::error::Tag version $version does not match manifest $manifest_version."
+            exit 1
+          fi
+          if [[ "$package_name" != "bgd-tap-maker" ]]; then
+            echo "::error::Unexpected public package name: $package_name"
+            exit 1
+          fi
+          node -e "const fs=require('node:fs'); const version=process.argv[1]; const changelog=fs.readFileSync('packages/dsh-maker/CHANGELOG.md','utf8'); if (!changelog.includes('## '+version)) throw new Error('CHANGELOG.md is missing release '+version)" "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "package_name=$package_name" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -65,6 +69,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: packages/dsh-maker/package-lock.json
+          registry-url: https://registry.npmjs.org/
 
       - name: Install plugin dependencies
         working-directory: packages/dsh-maker
@@ -74,14 +79,102 @@ jobs:
         working-directory: packages/dsh-maker
         run: npm test
 
-      - name: Verify generated artifacts are committed
+      - name: Verify generated Client is current
         shell: bash
+        run: git diff --exit-code -- packages/dsh-maker/client.js
+
+      - name: Pack and inspect npm artifact
+        id: release
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.identity.outputs.version }}
         run: |
           set -euo pipefail
-          changed="$(git status --porcelain -- packages/dsh-maker/client.js packages/dsh-maker/dist/host/index.js)"
-          if [[ -n "$changed" ]]; then
-            echo "::error::Committed Git-install artifacts are stale. Run npm test in packages/dsh-maker and commit the outputs."
-            printf '%s\n' "$changed"
+          mkdir -p artifacts/dsh-maker-npm
+          (cd packages/dsh-maker && npm pack --json --pack-destination ../../artifacts/dsh-maker-npm)
+          tarball="artifacts/dsh-maker-npm/bgd-tap-maker-${RELEASE_VERSION}.tgz"
+          if [[ ! -s "$tarball" ]]; then
+            echo "::error::Missing npm artifact $tarball"
+            exit 1
+          fi
+          contents="$RUNNER_TEMP/dsh-maker-package-files.txt"
+          tar -tzf "$tarball" > "$contents"
+          required_paths=(
+            package/lib/index.js
+            package/dist/host/index.js
+            package/client.js
+            package/cordis.patch.yml
+            package/skills/taptap-maker-dsh/SKILL.md
+            package/vendor/maker/runtime/maker.js
+            package/vendor/maker/runtime/storage.js
+            package/assets/taptap-maker.png
+            package/CHANGELOG.md
+          )
+          for required_path in "${required_paths[@]}"; do
+            if ! grep -Fxq "$required_path" "$contents"; then
+              echo "::error::Missing npm package entry: $required_path"
+              exit 1
+            fi
+          done
+          if grep -E '^package/(src|scripts|test|node_modules)/' "$contents"; then
+            echo "::error::Development-only files were included in the npm package."
+            exit 1
+          fi
+          echo "version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+
+      - name: Verify clean package installation
+        shell: bash
+        env:
+          TARBALL: ${{ steps.release.outputs.tarball }}
+        run: |
+          set -euo pipefail
+          install_dir="$RUNNER_TEMP/dsh-maker-install"
+          mkdir -p "$install_dir"
+          cd "$install_dir"
+          npm init -y >/dev/null
+          npm install --ignore-scripts "$GITHUB_WORKSPACE/$TARBALL"
+          node -e "const fs=require('node:fs'); const root='node_modules/bgd-tap-maker'; for (const file of ['lib/index.js','dist/host/index.js','client.js','vendor/maker/runtime/maker.js','vendor/maker/runtime/storage.js','cordis.patch.yml']) { if (!fs.existsSync(root+'/'+file)) throw new Error('Missing installed file: '+file) } const manifest=require('./'+root+'/package.json'); if (manifest.name!=='bgd-tap-maker') throw new Error('Unexpected installed package '+manifest.name); console.log('Verified '+manifest.name+'@'+manifest.version)"
+          node --input-type=module -e "import {pathToFileURL} from 'node:url'; import {resolve} from 'node:path'; const plugin=await import(pathToFileURL(resolve('node_modules/bgd-tap-maker/lib/index.js')).href); if (typeof plugin.apply!=='function') throw new Error('Missing apply export')"
+
+      - name: Publish exact npm version
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          PACKAGE_NAME: ${{ steps.identity.outputs.package_name }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          TARBALL: ${{ steps.release.outputs.tarball }}
+        run: |
+          set -euo pipefail
+          local_shasum="$(sha1sum "$TARBALL" | awk '{print $1}')"
+          view_error="$RUNNER_TEMP/dsh-maker-npm-view-error.log"
+          set +e
+          published_shasum="$(npm view "$PACKAGE_NAME@$RELEASE_VERSION" dist.shasum --registry=https://registry.npmjs.org/ 2>"$view_error")"
+          view_status=$?
+          set -e
+          if [[ $view_status -eq 0 ]]; then
+            if [[ "$published_shasum" != "$local_shasum" ]]; then
+              echo "::error::$PACKAGE_NAME@$RELEASE_VERSION already exists with different content."
+              exit 1
+            fi
+            echo "$PACKAGE_NAME@$RELEASE_VERSION is already published with matching content; continuing to Pages."
+          else
+            if ! grep -q 'E404' "$view_error"; then
+              echo "::error::Unable to verify the target npm version."
+              cat "$view_error"
+              exit 1
+            fi
+            if [[ -z "${NODE_AUTH_TOKEN:-}" ]]; then
+              echo "::error::NPM_TOKEN is required for the first publication of this exact version."
+              exit 1
+            fi
+            npm_tag=latest
+            if [[ "$RELEASE_VERSION" == *-* ]]; then npm_tag=next; fi
+            npm publish "$TARBALL" --access public --tag "$npm_tag"
+          fi
+          verified_shasum="$(npm view "$PACKAGE_NAME@$RELEASE_VERSION" dist.shasum --registry=https://registry.npmjs.org/)"
+          if [[ "$verified_shasum" != "$local_shasum" ]]; then
+            echo "::error::Published npm shasum does not match the tested artifact."
             exit 1
           fi
 
@@ -98,7 +191,7 @@ jobs:
 
   deploy:
     name: Deploy market index to GitHub Pages
-    needs: build
+    needs: publish
     runs-on: ubuntu-latest
     permissions:
       pages: write

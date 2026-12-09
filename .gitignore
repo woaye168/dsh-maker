@@ -109,6 +109,7 @@ web_modules/
 # Output of 'npm pack'
 *.tgz
 /artifacts/dsh-maker-market/
+/artifacts/dsh-maker-npm/
 
 # Generated standalone Maker package
 packages/maker/
@@ -138,11 +139,6 @@ dist
 !plugins/taptap-maker/dist/maker.js
 !plugins/workbuddy/taptap-maker/dist/
 !plugins/workbuddy/taptap-maker/dist/maker.js
-# The DSH bundle installs directly from a pinned Git commit, so its Host artifact must be shipped.
-!packages/dsh-maker/dist/
-packages/dsh-maker/dist/*
-!packages/dsh-maker/dist/host/
-!packages/dsh-maker/dist/host/index.js
 
 # TypeScript build output (development)
 build

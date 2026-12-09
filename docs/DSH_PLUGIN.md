@@ -3,20 +3,20 @@
 本仓库把 TapTap Maker 的本地开发闭环接入 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)
 （DSH），分两层交付，由轻到重：
 
-| 层     | 形态        | 入口                                              | 能力                                                                                     |
-| ------ | ----------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| **L1** | 零代码配置  | `taptap-maker install --ide dsh`                  | 只把 Maker MCP 注册成一条 `mcp-client` 行（写入 `$DSH_HOME/cordis.patch.yml`），HMR 生效 |
-| **L2** | bundle 插件 | `packages/dsh-maker/`（包名 `@local/dsh-maker`） | MCP + 技能打包，Discover 在线安装与更新，自包含、可分发                                |
+| 层     | 形态        | 入口                                          | 能力                                                                                     |
+| ------ | ----------- | --------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| **L1** | 零代码配置  | `taptap-maker install --ide dsh`              | 只把 Maker MCP 注册成一条 `mcp-client` 行（写入 `$DSH_HOME/cordis.patch.yml`），HMR 生效 |
+| **L2** | bundle 插件 | `packages/dsh-maker/`（包名 `bgd-tap-maker`） | MCP + 技能打包，Discover 在线安装与更新，自包含、可分发                                  |
 
-本文档说明当前 fork 的 **L2 插件**。它保留官方 `@taptap/dsh-maker` 的结构与来源，在当前兼容分支使用独立包名 `@local/dsh-maker`。L1 的实现与配置细节见
+本文档说明当前 fork 的 **L2 插件**。它保留官方 `@taptap/dsh-maker` 的结构与来源，在当前兼容分支使用独立包名 `bgd-tap-maker`。L1 的实现与配置细节见
 [`docs/MAKER.md`](MAKER.md) 的 DSH 章节。
 
 ## 为什么是 bundle（而不是手写 patch 或原生工具）
 
 DSH 的插件体系 = **Cordis 插件 + YAML patch 层合成**。`dsh.bundle` 是官方为“可分发插件包”
-设计的形态：公开 Git 仓库提供固定版本，GitHub Pages 提供 Discover 索引，用户确认后即可安装，
-并通过同一索引获得后续更新。相比 L1 的手写 `mcp-client` 行，bundle 能把“MCP + 技能”作为
-一个自包含单元交付、随装随卸，并把路径解析放进 JS 运行时，避免纯 YAML 绑定机器/profile 路径。
+设计的形态：公开 npm registry 提供精确版本，GitHub Pages 提供 Discover 索引，用户确认后即可安装，
+并通过同一索引和 registry 获得后续更新。相比 L1 的手写 `mcp-client` 行，bundle 能把“MCP + 技能”
+作为一个自包含单元交付、随装随卸，并把路径解析放进 JS 运行时，避免纯 YAML 绑定机器/profile 路径。
 
 本插件刻意**不做**（v1 边界，与 L1 分工清晰）：
 
@@ -33,6 +33,7 @@ packages/dsh-maker/
 │                              # main → lib/index.js；DSH 接口同时声明 peer 兼容范围与运行依赖
 ├── package-lock.json          # 固定本地链接安装所需的完整 npm 依赖树
 ├── INSTALL.md                 # 当前 fork 的安装与验证步骤
+├── CHANGELOG.md               # 每次发布的用户可见变化与迁移说明
 ├── cordis.patch.yml           # 一条 insert：挂本包插件模块（id: taptap-maker）
 ├── lib/index.js               # 唯一 JS：挂 skill-filesystem（技能）+ mcp-client（MCP）+ 注册 shellEnv CLI 路径
 ├── skills/                    # SKILL.md（DSH 原生技能格式）
@@ -53,7 +54,7 @@ packages/dsh-maker/
 ```yaml
 - insert:
     - id: taptap-maker
-      name: '@local/dsh-maker'
+      name: 'bgd-tap-maker'
 ```
 
 插件模块 `lib/index.js` 的 `apply` 在激活时挂两个子插件，并注册一个 shell 环境变量：
@@ -66,22 +67,23 @@ packages/dsh-maker/
 
 设计上“更贴合 DSH”的取舍：
 
-| 取舍                              | 说明                                                                                                                                   |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| 单 patch 行 + 程序内挂子插件      | 入口只有一个模块，路径用 `import.meta.url` 运行时算，任意 profile/安装位置都正确                                                       |
-| `failOnStartupError` 默认 `false` | 子插件启动失败若用 `true`，父插件会激活失败并清理技能；`false` 保留 Skills，MCP 按策略重连并记录失败 |
-| 只声明 `inject: ["shellEnv"]`     | 插件只用 `shellEnv` 服务（技能/MCP 由子插件各自 `inject`），不无谓延迟激活                                                             |
-| CLI 走 `ctx.shellEnv` | profile 的 `node_modules/.bin` 不在 shell PATH，`shellEnv` 是 DSH 注入会话 shell 的一等通道，启动无需 npx 下载 |
+| 取舍                              | 说明                                                                                                           |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 单 patch 行 + 程序内挂子插件      | 入口只有一个模块，路径用 `import.meta.url` 运行时算，任意 profile/安装位置都正确                               |
+| `failOnStartupError` 默认 `false` | 子插件启动失败若用 `true`，父插件会激活失败并清理技能；`false` 保留 Skills，MCP 按策略重连并记录失败           |
+| 只声明 `inject: ["shellEnv"]`     | 插件只用 `shellEnv` 服务（技能/MCP 由子插件各自 `inject`），不无谓延迟激活                                     |
+| CLI 走 `ctx.shellEnv`             | profile 的 `node_modules/.bin` 不在 shell PATH，`shellEnv` 是 DSH 注入会话 shell 的一等通道，启动无需 npx 下载 |
 
 ## 安装与卸载
 
-普通用户通过公开 GitHub Pages 索引安装，步骤以
+普通用户通过 **BGD插件中心** 安装，步骤以
 [`packages/dsh-maker/INSTALL.md`](../packages/dsh-maker/INSTALL.md) 为准：先开启 **Custom plugin indexes**，
 再在 **Plugins → Discover** 添加 `https://woaye168.github.io/dsh-maker/index.json`。
-DSH 从索引指定的公开仓库固定 commit 安装，不需要 GitHub 协作者权限，也不需要在本机构建插件。
+DSH 通过 pnpm 从公开 npm registry 安装 `bgd-tap-maker`，不需要 Git、GitHub 账户或在本机构建插件。
 
-安装、更新与卸载通过 DSH 的 **Plugins** 页面完成，不直接编辑 profile 清单。Pages 索引更新后，
-用户在 **Discover** 刷新并点击 **Update**；本地目录安装的副本需先移除，再从索引安装。
+安装、更新与卸载通过 DSH 的 **Plugins** 页面完成，不直接编辑 profile 清单。Pages 索引和 registry
+出现新版本后，用户确认并点击 **Update**。旧 `@local/dsh-maker` 与 `bgd-tap-maker` 包名不同，
+必须先在 **Plugins** 中移除旧包，再安装新包，避免同名 MCP 冲突。
 
 > 与 L1 冲突：两者都占 `serverName: taptap-maker`。已用 L1（`taptap-maker install --ide dsh`）
 > 的用户先运行 `taptap-maker plugin inspect --client dsh --json` 检查，再用
@@ -113,24 +115,30 @@ DSH 从索引指定的公开仓库固定 commit 安装，不需要 GitHub 协作
 
 ## 分发与版本
 
-当前 fork 通过公开 Git 仓库和 GitHub Pages 索引分发，不使用 npm、tarball 或自有服务器。
-`packages/dsh-maker/scripts/build-market-index.mjs` 从 package manifest、中英文 locale、发布 Tag 和
-当前 commit 生成 format 1 索引，并调用 DSH 官方 `parseMarketIndex` 校验；索引只包含当前发布版。
+当前 fork 的稳定版通过公开 npm 包 `bgd-tap-maker` 分发，GitHub Pages 上的 **BGD插件中心**
+只保存 Discover 索引，不提供公开 tarball 下载入口。`packages/dsh-maker/scripts/build-market-index.mjs`
+从 package manifest、中英文 locale 和发布 Tag 生成 format 1 索引，source 为 `npm`，并调用 DSH 官方
+`parseMarketIndex` 校验；索引只包含当前发布版。
 
 发布步骤：
 
-1. 升级 `packages/dsh-maker/package.json` 版本并提交改动。Host 或 Client 源码变化后运行
-   `npm test`，确保生成的 `client.js` 与 `dist/host/index.js` 一并提交；Git 安装不会替用户执行构建。
-2. 推送发布 commit，创建并推送 `dsh-maker-v<version>` Tag。Tag 版本必须与 manifest 完全一致。
-3. `.github/workflows/publish-dsh-maker-plugin.yml` 自动测试、检查 Git 安装入口、生成索引并部署 Pages。
-   Pages 使用 GitHub Actions 作为来源，无需 npm token、SSH 或服务器凭证。
-4. 核对 `https://woaye168.github.io/dsh-maker/index.json` 中的版本和 commit，再在干净 profile
-   验证安装与更新。用户需刷新索引并主动点击更新，不会静默升级。
+1. 按 `UPSTREAM.md` 审查上游与 fork 改动，升级 `packages/dsh-maker/package.json`，并在同目录
+   `CHANGELOG.md` 添加对应版本及迁移说明。Tag、manifest 和 Changelog 版本必须一致。
+2. 在插件目录运行 `npm ci --ignore-scripts` 与 `npm test`。`prepack` 会重建 Host/Client；发布包
+   不包含 `src/`、`scripts/`、测试或 `node_modules`，vendored runtime 必须按 `UPSTREAM.md` 单独重建。
+3. 在 GitHub 仓库的 `dsh_npm_publish` environment 配置具有 `bgd-tap-maker` 发布权限的 `NPM_TOKEN`。
+   Token 只保存在 GitHub Secrets，不写入源码、日志或聊天。
+4. PR 合入 `main` 后，基于发布 commit 创建并推送 `dsh-maker-v<version>` Tag。
+   `.github/workflows/publish-dsh-maker-plugin.yml` 自动测试、检查并试装 npm 包、发布精确版本、
+   生成索引并部署 Pages。npm 版本不可覆盖；重跑时通过 shasum 校验同一 artifact，用于中断恢复。
+5. 核对 npm 上的精确版本和 `https://woaye168.github.io/dsh-maker/index.json`，再在干净环境安装。
+   Pages/CI 成功不等于安装或业务能力验收通过；用户需主动确认更新，不会静默升级。
 
-- 当前插件版本为 `0.2.0`，仅声明已在 DSH `0.2.2-rc.5` 验证，不绕过其他版本的兼容性检查。
-- 随包 Maker runtime 基于上游 `0.0.42`，版本 `0.0.42-dsh.1`。只有实际 artifact 已发布且能力已验证时才升级。
+- 当前插件版本为 `0.2.1`，仅声明已在 DSH `0.2.2-rc.5` 验证，不绕过其他版本的兼容性检查。
+- 随包 Maker runtime 基于上游 `0.0.42`，版本 `0.0.42-dsh.1`。同步上游、重建和回滚规则见
+  [`packages/dsh-maker/vendor/maker/UPSTREAM.md`](../packages/dsh-maker/vendor/maker/UPSTREAM.md)。
 - 保留官方 MIT LICENSE 和上游关联；不要改用上游官方 npm 包名发布。
-- 插件提供中英文展示元数据、图标、README、INSTALL 文档和详情页 Token 设置 UI。
+- 插件提供中英文展示元数据、图标、README、INSTALL、CHANGELOG 和详情页 Token 设置 UI。
 
 ## 相关文档
 

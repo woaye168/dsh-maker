@@ -1,6 +1,6 @@
 # Maker Token Host backend
 
-`MakerAuthService` 是 `@local/dsh-maker` 的 Host-only PAT 后端。它只拥有固定记录
+`MakerAuthService` 是 `bgd-tap-maker` 的 Host-only PAT 后端。它只拥有固定记录
 `taptap-maker/pat`（等价于 `credentialKey('taptap-maker', 'pat')`），不接受凭证 key，
 也没有向 Client 读取 secret 的方法。
 
@@ -13,7 +13,7 @@
   - `saveToken(input: { token: string; expiresAt?: string }): Promise<MakerAuthStatus>`
   - `clearToken(): Promise<MakerAuthStatus>`
   - `checkNow(): Promise<MakerAuthStatus>`
-- Client 在 `src/client/contract.js` 中以 package `@local/dsh-maker`、namespace `makerAuth`
+- Client 在 `src/client/contract.js` 中以 package `bgd-tap-maker`、namespace `makerAuth`
   挂载同一组严格 Typert descriptors，并通过 `remote.makerAuth` 调用。
 
 `MakerAuthStatus` 仅含：
@@ -73,7 +73,7 @@ interface MakerOfficialStorageBridge {
 await apply(ctx, { officialStorage: bridge });
 ```
 
-`apply` 和 class 声明 `credentials` 注入；`lib/index.js` 通过 `@local/dsh-maker/auth` 激活服务，
+`apply` 和 class 声明 `credentials` 注入；`lib/index.js` 通过 `bgd-tap-maker/auth` 激活服务，
 `src/host/typert.ts` 注册四个严格 Remote 描述符。修改后从 `packages/dsh-maker` 运行 `npm test`，
 它会先构建 Host/Client 再执行测试。
 
