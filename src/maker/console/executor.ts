@@ -6,7 +6,6 @@ import { executePreviewOperation } from '../cli/preview.js';
 import { resolveMakerManagedNodePath } from '../system/managedNode.js';
 import type { PreviewOwner } from '../preview/owner.js';
 
-
 export function createConsoleExecutor(options: {
   entry: string;
   execArgv?: string[];
