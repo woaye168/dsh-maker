@@ -185,6 +185,9 @@ describe('Maker plugin release workflows', () => {
     );
     expect(npmPublishStep?.run).toContain('npm view "$PACKAGE_NAME@$RELEASE_VERSION" dist.shasum');
     expect(npmPublishStep?.run).toContain('verified_shasum');
+    expect(npmPublishStep?.run).toContain('for attempt in {1..18}');
+    expect(npmPublishStep?.run).toContain('if [[ $attempt -lt 18 ]]; then sleep 10; fi');
+    expect(npmPublishStep?.run).toContain('do not republish');
     expect(npmPublishStep?.run).not.toContain('NPM_CREATE_PKG_TOKEN');
     expect(publishDsh).toContain('NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}');
     expect(indexStep?.run).toContain('scripts/build-market-index.mjs');

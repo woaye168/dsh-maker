@@ -131,6 +131,7 @@ DSH 通过 pnpm 从公开 npm registry 安装 `bgd-tap-maker`，不需要 Git、
 4. PR 合入 `main` 后，基于发布 commit 创建并推送 `dsh-maker-v<version>` Tag。
    `.github/workflows/publish-dsh-maker-plugin.yml` 自动测试、检查并试装 npm 包、发布精确版本、
    生成索引并部署 Pages。npm 版本不可覆盖；重跑时通过 shasum 校验同一 artifact，用于中断恢复。
+   上传成功后的 registry 可见性采用有界 `npm view` 等待；不得因短暂 404 重复 `npm publish`。
 5. 核对 npm 上的精确版本和 `https://woaye168.github.io/dsh-maker/index.json`，再在干净环境安装。
    Pages/CI 成功不等于安装或业务能力验收通过；用户需主动确认更新，不会静默升级。
 
