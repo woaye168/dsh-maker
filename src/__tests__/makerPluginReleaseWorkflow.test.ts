@@ -3,20 +3,23 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 
 function readWorkflow(name: string) {
-  return readFileSync(join(process.cwd(), '.github', 'workflows', name), 'utf8');
+  return readFileSync(join(process.cwd(), '.github', 'workflows', name), 'utf8').replace(
+    /\r\n/g,
+    '\n'
+  );
 }
 
 function readWorkflowDocument(name: string) {
   return parse(readWorkflow(name)) as {
     on?: {
-      push?: { branches?: string[] };
+      push?: { branches?: string[]; tags?: string[] };
       pull_request?: { branches?: string[] };
       workflow_dispatch?: { inputs?: Record<string, unknown> };
     };
     jobs?: Record<
       string,
       {
-        environment?: string;
+        environment?: string | { name?: string; url?: string };
         if?: string;
         needs?: string | string[];
         outputs?: Record<string, string>;
@@ -122,89 +125,85 @@ describe('Maker plugin release workflows', () => {
     expect(prepare).not.toContain('pull-requests: write');
     expect(publish).toContain('permissions:\n      contents: write');
     const dshWorkflow = readWorkflowDocument('publish-dsh-maker-plugin.yml');
-    expect(dshWorkflow.jobs?.prepare?.environment).toBeUndefined();
-    expect(dshWorkflow.jobs?.prepare?.permissions?.['id-token']).toBeUndefined();
-    expect(dshWorkflow.jobs?.['publish-npm']?.permissions).toEqual({
-      contents: 'read',
-    });
-    expect(dshWorkflow.jobs?.['publish-release']?.permissions).toEqual({
-      contents: 'write',
+    expect(dshWorkflow.jobs?.publish?.environment).toBe('dsh_npm_publish');
+    expect(dshWorkflow.jobs?.publish?.permissions).toBeUndefined();
+    expect(dshWorkflow.jobs?.publish?.permissions?.['id-token']).toBeUndefined();
+    expect(dshWorkflow.jobs?.deploy?.permissions).toEqual({
+      pages: 'write',
+      'id-token': 'write',
     });
   });
 
-  it('keeps DSH publishing manual and separates develop previews from stable releases', () => {
+  it('publishes DSH releases from version tags and offers manual recovery', () => {
     const workflow = readWorkflowDocument('publish-dsh-maker-plugin.yml');
 
-    expect(workflow.on?.push).toBeUndefined();
-    expect(workflow.on?.workflow_dispatch?.inputs).toHaveProperty('maker_version');
-    expect(workflow.on?.workflow_dispatch?.inputs?.use_create_package_token).toEqual(
+    expect(workflow.on?.push?.tags).toEqual(['dsh-maker-v*']);
+    expect(workflow.on?.workflow_dispatch?.inputs).toHaveProperty('release_tag');
+    expect(workflow.on?.workflow_dispatch?.inputs?.release_tag).toEqual(
       expect.objectContaining({
-        default: false,
-        type: 'boolean',
+        required: true,
+        type: 'string',
       })
     );
-    expect(publishDsh).toContain('Manually dispatch from main or develop.');
-    expect(publishDsh).toContain('name: Require DSH plugin release support');
-    expect(publishDsh).toContain('Selected branch does not contain DSH plugin release support');
-    expect(publishDsh).toContain('develop previews require an exact prerelease maker_version.');
-    expect(publishDsh).toContain('develop previews require a prerelease @taptap/maker version.');
-    expect(publishDsh).toContain('Stable DSH releases cannot depend on prerelease');
-    expect(publishDsh).toContain('npm view "@taptap/maker@${MAKER_VERSION}" version');
+    expect(workflow.on?.workflow_dispatch?.inputs).not.toHaveProperty('maker_version');
+    expect(publishDsh).toContain('Validate release identity');
+    expect(publishDsh).toContain('bgd-tap-maker');
+    expect(publishDsh).toContain('CHANGELOG.md is missing release');
   });
 
-  it('publishes stable DSH releases to npm without publishing develop previews', () => {
+  it('tests and publishes the exact npm artifact before deploying Pages', () => {
     const workflow = readWorkflowDocument('publish-dsh-maker-plugin.yml');
-    const prepareJob = workflow.jobs?.prepare;
-    const npmPublishJob = workflow.jobs?.['publish-npm'];
-    const releaseJob = workflow.jobs?.['publish-release'];
-    const prepareNpmStep = prepareJob?.steps?.find(
-      (step) => step.name === 'Pin npm for reproducible packaging'
+    const publishJob = workflow.jobs?.publish;
+    const deployJob = workflow.jobs?.deploy;
+    const packStep = publishJob?.steps?.find(
+      (step) => step.name === 'Pack and inspect npm artifact'
     );
-    const upgradeStep = npmPublishJob?.steps?.find(
-      (step) => step.name === 'Upgrade npm for token publishing'
+    const installStep = publishJob?.steps?.find(
+      (step) => step.name === 'Verify clean package installation'
     );
-    const npmPublishStep = npmPublishJob?.steps?.find(
-      (step) => step.name === 'Publish stable package to npm'
+    const npmPublishStep = publishJob?.steps?.find(
+      (step) => step.name === 'Publish exact npm version'
+    );
+    const indexStep = publishJob?.steps?.find(
+      (step) => step.name === 'Build and validate market index'
     );
 
-    expect(prepareJob?.outputs).toEqual(
+    expect(publishJob?.outputs).toEqual(
       expect.objectContaining({
-        channel: '${{ steps.version.outputs.channel }}',
-        version: '${{ steps.version.outputs.version }}',
-        tag: '${{ steps.version.outputs.tag }}',
+        version: '${{ steps.release.outputs.version }}',
+        tarball: '${{ steps.release.outputs.tarball }}',
       })
     );
-    expect(npmPublishJob?.environment).toBe('dsh_npm_publish');
-    expect(npmPublishJob?.if).toContain("github.ref_name == 'main'");
-    expect(npmPublishJob?.if).toContain("needs.prepare.outputs.channel == 'stable'");
-    expect(releaseJob?.needs).toEqual(['prepare', 'publish-npm']);
-    expect(releaseJob?.if).toContain("needs.publish-npm.result == 'success'");
-    expect(releaseJob?.if).toContain("needs.publish-npm.result == 'skipped'");
-    expect(publishDsh).toContain('registry-url: https://registry.npmjs.org');
-    expect(prepareNpmStep?.run).toContain('npm install -g npm@11.5.1');
-    expect(upgradeStep?.run).toContain('npm install -g npm@11.5.1');
-    expect(npmPublishStep?.run).toContain('npm publish "$tarball" --access public --tag latest');
-    expect(npmPublishStep?.run).not.toContain('--provenance');
-    expect(npmPublishJob?.permissions).toEqual({ contents: 'read' });
+    expect(publishJob?.environment).toBe('dsh_npm_publish');
+    expect(deployJob?.needs).toBe('publish');
+    expect(deployJob?.permissions).toEqual({ pages: 'write', 'id-token': 'write' });
+    expect(publishDsh).toContain('registry-url: https://registry.npmjs.org/');
+    expect(installStep?.run).toContain('npm install --ignore-scripts');
+    expect(installStep?.run).toContain('pathToFileURL');
+    expect(npmPublishStep?.run).toContain(
+      'npm publish "$TARBALL" --access public --tag "$npm_tag"'
+    );
+    expect(npmPublishStep?.run).toContain('npm view "$PACKAGE_NAME@$RELEASE_VERSION" dist.shasum');
+    expect(npmPublishStep?.run).toContain('verified_shasum');
+    expect(npmPublishStep?.run).not.toContain('NPM_CREATE_PKG_TOKEN');
     expect(publishDsh).toContain('NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}');
-    expect(publishDsh).toContain('NPM_CREATE_PKG_TOKEN: ${{ secrets.NPM_CREATE_PKG_TOKEN }}');
-    expect(publishDsh).toContain(
-      'USE_CREATE_PACKAGE_TOKEN: ${{ inputs.use_create_package_token }}'
-    );
-    expect(npmPublishStep?.run).toContain('npm view "@taptap/dsh-maker@${RELEASE_VERSION}"');
-    expect(npmPublishStep?.run).toContain('npm view "@taptap/dsh-maker" version');
-    expect(npmPublishStep?.run).toContain('NODE_AUTH_TOKEN="$NPM_CREATE_PKG_TOKEN" npm publish');
-    expect(npmPublishStep?.run).toContain('(cd artifacts/dsh-maker && sha256sum -c SHA256SUMS)');
+    expect(indexStep?.run).toContain('scripts/build-market-index.mjs');
+
     for (const requiredPath of [
       'package/lib/index.js',
+      'package/dist/host/index.js',
       'package/cordis.patch.yml',
       'package/skills/taptap-maker-dsh/SKILL.md',
+      'package/vendor/maker/runtime/maker.js',
+      'package/vendor/maker/runtime/storage.js',
       'package/assets/taptap-maker.png',
+      'package/CHANGELOG.md',
     ]) {
-      expect(npmPublishStep?.run).toContain(requiredPath);
+      expect(packStep?.run).toContain(requiredPath);
     }
-
-    expect(releaseJob?.steps?.some((step) => step.name === 'Publish GitHub Release')).toBe(true);
+    expect(packStep?.run).toContain('Development-only files were included');
+    expect(deployJob?.steps?.some((step) => step.name === 'Configure GitHub Pages')).toBe(true);
+    expect(deployJob?.steps?.some((step) => step.name === 'Deploy Pages')).toBe(true);
   });
 
   it('detects tracked and untracked generated changes and uses one package entry point', () => {

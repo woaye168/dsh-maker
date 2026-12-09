@@ -6,13 +6,11 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   createMarketIndex,
-  DEFAULT_MARKET_INDEX_URL,
   versionFromReleaseTag,
   writeMarketIndex,
 } from '../scripts/build-market-index.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const commit = 'a'.repeat(40);
 
 async function fixture() {
   const readJson = async (relativePath) =>
@@ -25,24 +23,22 @@ async function fixture() {
   return { manifest, locales: { en, zh } };
 }
 
-test('builds a valid Git-backed market index for GitHub Pages', async () => {
+test('builds a valid npm-backed BGD market index for GitHub Pages', async () => {
   const { manifest, locales } = await fixture();
   const index = createMarketIndex({
     manifest,
     locales,
     releaseTag: `dsh-maker-v${manifest.version}`,
-    commit,
     publishTimestamp: 1_800_000_000,
   });
   const outputDir = await mkdtemp(path.join(os.tmpdir(), 'dsh-maker-market-'));
   try {
     const { install, parsed } = await writeMarketIndex({ index, outputDir });
+    assert.equal(parsed.title.zh, 'BGD插件中心');
     assert.equal(parsed.plugins[0].icon, 'https://woaye168.github.io/dsh-maker/icon.png');
-    assert.equal(parsed.plugins[0].versions[0].source.commit, commit);
-    assert.equal(
-      install.spec,
-      `git+https://github.com/woaye168/dsh-maker.git#${commit}&path:/packages/dsh-maker`
-    );
+    assert.deepEqual(parsed.plugins[0].versions[0].source, { type: 'npm' });
+    assert.equal(install.spec, `${manifest.name}@${manifest.version}`);
+    assert.equal(install.registry, undefined);
     const written = JSON.parse(await readFile(path.join(outputDir, 'index.json'), 'utf8'));
     assert.equal(written.plugins[0].versions[0].version, manifest.version);
     assert.ok((await stat(path.join(outputDir, 'icon.png'))).size > 0);
@@ -60,11 +56,10 @@ test('requires the release tag and package version to match', async () => {
         manifest,
         locales,
         releaseTag: 'dsh-maker-v9.9.9',
-        commit,
         publishTimestamp: 1_800_000_000,
       }),
     /does not match package version/
   );
-  assert.equal(versionFromReleaseTag('dsh-maker-v0.2.0'), '0.2.0');
-  assert.throws(() => versionFromReleaseTag('v0.2.0'), /Expected release tag/);
+  assert.equal(versionFromReleaseTag('dsh-maker-v0.2.1'), '0.2.1');
+  assert.throws(() => versionFromReleaseTag('v0.2.1'), /Expected release tag/);
 });

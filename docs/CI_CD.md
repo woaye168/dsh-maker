@@ -443,18 +443,20 @@ PR 合入 `main`，再走稳定版准备流程。
 
 仓库使用互相独立的 tag 前缀，每类 Release 只由对应 workflow 创建：
 
-| Tag                          | 对象                                                       | 创建方                         |
-| ---------------------------- | ---------------------------------------------------------- | ------------------------------ |
-| `v<version>`                 | 主包 `@taptap/instant-games-open-mcp`（含旧 Open API MCP） | `release.yml`                  |
-| `maker-v<version>`           | `@taptap/maker` npm 包                                     | `publish-maker.yml`            |
-| `maker-plugin-v<version>`    | Codex / WorkBuddy 客户端插件 ZIP                           | `publish-maker-plugin.yml`     |
-| `dsh-maker-v<version>`       | DSH Maker 插件                                             | 维护者推送；`publish-dsh-maker-plugin.yml` 部署 Pages |
-| `maker-canvas-v<version>`    | `@taptap/maker-canvas` tgz                                 | `publish-maker-shared.yml`     |
-| `maker-ui-editor-v<version>` | `@taptap/maker-ui-editor` tgz                              | `publish-maker-shared.yml`     |
+| Tag                          | 对象                                                       | 创建方                                     |
+| ---------------------------- | ---------------------------------------------------------- | ------------------------------------------ |
+| `v<version>`                 | 主包 `@taptap/instant-games-open-mcp`（含旧 Open API MCP） | `release.yml`                              |
+| `maker-v<version>`           | `@taptap/maker` npm 包                                     | `publish-maker.yml`                        |
+| `maker-plugin-v<version>`    | Codex / WorkBuddy 客户端插件 ZIP                           | `publish-maker-plugin.yml`                 |
+| `dsh-maker-v<version>`       | DSH Maker 插件                                             | 维护者推送；workflow 发布 npm 并部署 Pages |
+| `maker-canvas-v<version>`    | `@taptap/maker-canvas` tgz                                 | `publish-maker-shared.yml`                 |
+| `maker-ui-editor-v<version>` | `@taptap/maker-ui-editor` tgz                              | `publish-maker-shared.yml`                 |
 
-DSH Maker 的 `dsh-maker-v<version>` Tag 由维护者在版本 manifest 与生成物提交后推送。
-对应 workflow 只测试插件、生成 format 1 市场索引并部署 GitHub Pages，不创建 npm 包、tarball
-或 GitHub Release；索引版本和固定 commit 必须与该 Tag 一致。详见 [DSH_PLUGIN.md](DSH_PLUGIN.md)。
+DSH Maker 的 `dsh-maker-v<version>` Tag 由维护者在 manifest、Changelog 与生成物提交并合入
+`main` 后推送。对应 workflow 测试并试装实际 npm 包，使用 `dsh_npm_publish` environment 中的
+`NPM_TOKEN` 发布 `bgd-tap-maker` 精确版本，再生成 format 1 市场索引并部署 GitHub Pages。
+npm 版本不可覆盖；重跑通过 shasum 校验实现中断恢复。它不创建公开 tarball 或 GitHub Release。
+详见 [DSH_PLUGIN.md](DSH_PLUGIN.md)。
 
 共享包发版步骤：
 

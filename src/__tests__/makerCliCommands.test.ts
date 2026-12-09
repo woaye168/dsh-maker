@@ -2124,7 +2124,9 @@ describe('Maker CLI commands', () => {
     fs.writeFileSync(registry, 'broken');
     await runMakerCli(['init', '--app-id', 'app-1', '--target-dir', tempDir, '--skip-mcp-install']);
     expect(stdoutSpy.mock.calls.join('')).toContain('Local project registry registration failed');
-    expect(stdoutSpy.mock.calls.join('')).toContain('TapTap Maker initialization completed');
+    expect(stdoutSpy.mock.calls.join('')).toContain(
+      'Maker project cloned, but AI dev kit preparation is incomplete'
+    );
     expect(fs.readFileSync(registry, 'utf8')).toBe('broken');
   });
 

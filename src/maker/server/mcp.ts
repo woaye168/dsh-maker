@@ -1391,11 +1391,12 @@ export async function formatStatus(
   const projectHealthText = projectHealth ? formatMakerProjectHealthStatus(projectHealth) : '';
   const { inspectWorkbenchStatus } = await import('../console/cli.js');
   const workbenchStatus = await inspectWorkbenchStatus(identify.projectRoot || undefined);
-  const workbenchSummaryLine = pluginDistribution?.client === 'dsh'
-    ? ''
-    : workbenchStatus.serviceRunning
-      ? `- workbench: running (project_tab_active=${workbenchStatus.projectTabActive === true}, canvas_ready=${workbenchStatus.canvasPageReady === true}, auto_open=${workbenchStatus.autoOpenWorkbench ? 'on' : 'off'}${workbenchStatus.versionConflict ? ', version_conflict=true' : ''}${workbenchStatus.url ? `, url=${workbenchStatus.url}` : ''})`
-      : `- workbench: closed (auto_open=${workbenchStatus.autoOpenWorkbench ? 'on' : 'off'})`;
+  const workbenchSummaryLine =
+    pluginDistribution?.client === 'dsh'
+      ? ''
+      : workbenchStatus.serviceRunning
+        ? `- workbench: running (project_tab_active=${workbenchStatus.projectTabActive === true}, canvas_ready=${workbenchStatus.canvasPageReady === true}, auto_open=${workbenchStatus.autoOpenWorkbench ? 'on' : 'off'}${workbenchStatus.versionConflict ? ', version_conflict=true' : ''}${workbenchStatus.url ? `, url=${workbenchStatus.url}` : ''})`
+        : `- workbench: closed (auto_open=${workbenchStatus.autoOpenWorkbench ? 'on' : 'off'})`;
   let projectSection: string;
   if (projectContext.roots.status === 'ambiguous') {
     projectSection = [

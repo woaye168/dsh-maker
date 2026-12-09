@@ -15,7 +15,7 @@
  * dynamic Host dispatch, private HTTP API, or DSH Client package import is involved.
  */
 
-export const PACKAGE_NAME = '@local/dsh-maker';
+export const PACKAGE_NAME = 'bgd-tap-maker';
 export const CLIENT_SERVICE_KEY = 'makerAuth';
 export const REMOTE_SERVICE_KEY = 'remote.makerAuth';
 export const MAX_TOKEN_LENGTH = 16_384;

@@ -63,6 +63,7 @@ describe('Maker environment variable reference', () => {
       'SCE_MCP_URL',
       'DSH_HOME',
       'DSH_TAPTAP_MAKER_BIN',
+      'TAPTAP_MAKER_NODE_BIN',
       'CODEBUDDY_PLUGIN_ROOT',
       'WORKBUDDY_EXTRA_PATHS',
       'WORKBUDDY_CONFIG_DIR',

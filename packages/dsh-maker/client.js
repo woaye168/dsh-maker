@@ -18,7 +18,7 @@ window.__ModuleLoader__.load((() => {
  * dynamic Host dispatch, private HTTP API, or DSH Client package import is involved.
  */
 
-const PACKAGE_NAME = '@local/dsh-maker';
+const PACKAGE_NAME = 'bgd-tap-maker';
 const CLIENT_SERVICE_KEY = 'makerAuth';
 const REMOTE_SERVICE_KEY = 'remote.makerAuth';
 const MAX_TOKEN_LENGTH = 16_384;

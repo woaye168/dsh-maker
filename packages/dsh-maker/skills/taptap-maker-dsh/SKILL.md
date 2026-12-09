@@ -49,25 +49,26 @@ Bash：
 
 ## 意图 → 工作流
 
-| 用户意图                             | 工作流                                                                                                                           |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| 初始化 / 配置 / 继续 Maker 本地开发  | 先检查当前目录是否已绑定；未绑定才运行 `& $env:DSH_NODE_EXECUTABLE $env:DSH_TAPTAP_MAKER_BIN init --skip-mcp-install`（插件已提供 MCP，不重复安装） |
-| clone / 下载 Maker 项目              | 走“初始化流程”（`init --skip-mcp-install`），不要直接索要 app_id                                                                 |
-| 状态 / 是否就绪                      | 调 `maker_status_lite`，显式传 `target_dir=<PROJECT>`，再按 `AGENTS.md` 的同步提示处理                                           |
-| 升级 Maker 插件                      | 在当前源码目录执行 `npm ci --ignore-scripts`，再让 DSH 重新加载插件。Skill 文档可热刷新；`lib/index.js`、MCP runtime 或依赖变化后重启 Desktop 再验证。不运行独立 MCP 安装或升级命令 |
-| 升级旧项目策略 / 工程 AGENTS 块      | 跑 `& $env:DSH_NODE_EXECUTABLE $env:DSH_TAPTAP_MAKER_BIN agents update --target-dir <PROJECT>`                                                           |
-| 本地构建与测试入口                 | 按用户明确要求使用随包 CLI `preview` / `validate`；本地执行不提交或推送                                                  |
-| 本地预览 / 刷新 / 停止               | 分别调用 `preview status`、`preview start`、`preview refresh` 或 `preview stop`，每次都带 `--target-dir <PROJECT>`，不提交或推送 |
-| 远端提交 / 推送 / 构建               | 先展示本地 Git 状态和变更摘要，得到对应用户意图后再调用 `maker_build_current_directory`                                          |
-| 拉取 / 更新                          | 先看本地改动；工作区有未提交内容时，先说明选项再拉取                                                                             |
-| 冲突 / 合并失败                      | 解释冲突原因、列出冲突文件、查看冲突 hunk、给出方案并询问后再改                                                                  |
-| 预览 / 跑一下 / 看效果               | 先澄清用户要本地还是远端；本地走 CLI，不提交或推送；远端只有明确确认后才调用 `maker_build_current_directory`                     |
-| 验证代码 / 跑测试 / lint             | 不触发 Maker 远端构建，除非用户明确要求远端构建、远端运行或远端预览                                                              |
-| MCP 不可用 / proxy 超时 / 服务端错误 | 先证据诊断；疑似 MCP/proxy/客户端/服务缺陷时，询问用户一次后脱敏上报                                                             |
+| 用户意图                             | 工作流                                                                                                                                                |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 初始化 / 配置 / 继续 Maker 本地开发  | 先检查当前目录是否已绑定；未绑定才运行 `& $env:DSH_NODE_EXECUTABLE $env:DSH_TAPTAP_MAKER_BIN init --skip-mcp-install`（插件已提供 MCP，不重复安装）   |
+| clone / 下载 Maker 项目              | 走“初始化流程”（`init --skip-mcp-install`），不要直接索要 app_id                                                                                      |
+| 状态 / 是否就绪                      | 调 `maker_status_lite`，显式传 `target_dir=<PROJECT>`，再按 `AGENTS.md` 的同步提示处理                                                                |
+| 升级 Maker 插件                      | 在 Discover 刷新 **BGD插件中心**，再在 Plugins 中确认并点击 Update。旧 `@local/dsh-maker` 先移除再安装 `bgd-tap-maker`；不运行独立 MCP 安装或升级命令 |
+| 升级旧项目策略 / 工程 AGENTS 块      | 跑 `& $env:DSH_NODE_EXECUTABLE $env:DSH_TAPTAP_MAKER_BIN agents update --target-dir <PROJECT>`                                                        |
+| 本地构建与测试入口                   | 按用户明确要求使用随包 CLI `preview` / `validate`；本地执行不提交或推送                                                                               |
+| 本地预览 / 刷新 / 停止               | 分别调用 `preview status`、`preview start`、`preview refresh` 或 `preview stop`，每次都带 `--target-dir <PROJECT>`，不提交或推送                      |
+| 远端提交 / 推送 / 构建               | 先展示本地 Git 状态和变更摘要，得到对应用户意图后再调用 `maker_build_current_directory`                                                               |
+| 拉取 / 更新                          | 先看本地改动；工作区有未提交内容时，先说明选项再拉取                                                                                                  |
+| 冲突 / 合并失败                      | 解释冲突原因、列出冲突文件、查看冲突 hunk、给出方案并询问后再改                                                                                       |
+| 预览 / 跑一下 / 看效果               | 先澄清用户要本地还是远端；本地走 CLI，不提交或推送；远端只有明确确认后才调用 `maker_build_current_directory`                                          |
+| 验证代码 / 跑测试 / lint             | 不触发 Maker 远端构建，除非用户明确要求远端构建、远端运行或远端预览                                                                                   |
+| MCP 不可用 / proxy 超时 / 服务端错误 | 先证据诊断；疑似 MCP/proxy/客户端/服务缺陷时，询问用户一次后脱敏上报                                                                                  |
 
 ## 初始化前检查
 
 在任意工作区收到“初始化项目”“创建项目”“继续 Maker 开发”等请求时，先以当前会话的实际工作目录为目标：
+
 1. 先运行随包 CLI `doctor --target-dir <当前目录>`，并检查当前目录或任一父目录的 `.maker-mcp/config.json`；子目录不能误判成未绑定项目。
 2. 已存在时调用 `maker_status_lite` 并显式传该目录，报告已初始化状态，不重复 clone 或创建应用。
 3. 不存在且目录为空时，按用户意图走标准初始化或新建项目流程。目录非空、路径冲突或检出位于其他 Git 仓库内时，展示 doctor 和风险结果，等待用户明确确认后再执行；不要把“保留不冲突文件”当成默认授权。

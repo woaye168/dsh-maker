@@ -745,19 +745,24 @@ async function runInit(parsed: ParsedArgs, ctx: CliContext): Promise<void> {
     }
   }
 
-  emit(ctx, 'done', devKit.ready
-    ? 'TapTap Maker initialization completed'
-    : 'Maker project cloned, but AI dev kit preparation is incomplete', {
-    target_dir: targetDir,
-    app_id: selected.id,
-    dev_kit_ready: devKit.ready,
-    ...(workbenchResult ? { workbench: workbenchResult } : {}),
-    next_step: !devKit.ready
-      ? 'Run taptap-maker dev-kit update --target-dir <project> and verify that it reports success before development.'
-      : skipMcpInstall
-        ? 'Use the existing Maker MCP session with this project target_dir; do not reinstall MCP.'
-        : 'Restart or reload the AI client MCP session when you want MCP tools/resources to appear.',
-  });
+  emit(
+    ctx,
+    'done',
+    devKit.ready
+      ? 'TapTap Maker initialization completed'
+      : 'Maker project cloned, but AI dev kit preparation is incomplete',
+    {
+      target_dir: targetDir,
+      app_id: selected.id,
+      dev_kit_ready: devKit.ready,
+      ...(workbenchResult ? { workbench: workbenchResult } : {}),
+      next_step: !devKit.ready
+        ? 'Run taptap-maker dev-kit update --target-dir <project> and verify that it reports success before development.'
+        : skipMcpInstall
+          ? 'Use the existing Maker MCP session with this project target_dir; do not reinstall MCP.'
+          : 'Restart or reload the AI client MCP session when you want MCP tools/resources to appear.',
+    }
+  );
 }
 
 async function runDoctor(parsed: ParsedArgs, ctx: CliContext): Promise<void> {

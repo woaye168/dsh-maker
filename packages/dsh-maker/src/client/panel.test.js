@@ -350,7 +350,7 @@ test('ModuleLoader factory registers only the bundle config Slot and page view',
     assert.equal(name, 'react');
     return React;
   });
-  assert.equal(definition.id, '@local/dsh-maker');
+  assert.equal(definition.id, 'bgd-tap-maker');
   assert.deepEqual(plugin.inject, ['slots', 'locale']);
   let slot;
   let dictionary;
@@ -379,7 +379,7 @@ test('ModuleLoader factory registers only the bundle config Slot and page view',
   };
   assert.equal(plugin.apply(ctx), undefined);
   assert.equal(slot.options.name, 'plugins.bundle.config');
-  assert.equal(slot.options.key, '@local/dsh-maker');
+  assert.equal(slot.options.key, 'bgd-tap-maker');
   assert.equal(slot.options.locale, 'plugins.makerAuth');
   assert.deepEqual(Object.keys(dictionary.values), ['zh', 'en']);
   assert.equal(slot.component({ t: translate, view: 'summary' }), null);
@@ -408,7 +408,7 @@ test('generated browser artifact has the real loader shape and valid syntax', as
   vm.runInNewContext(source, {
     window: { __ModuleLoader__: { load(value) { loaded = value; } } },
   });
-  assert.equal(loaded.id, '@local/dsh-maker');
+  assert.equal(loaded.id, 'bgd-tap-maker');
   assert.equal(typeof loaded.factory, 'function');
   assert.doesNotMatch(source, /localStorage|sessionStorage|console\.|host\.call|ctx\.remote\.maker|@deepseek-ai\/dsh-client/);
 });

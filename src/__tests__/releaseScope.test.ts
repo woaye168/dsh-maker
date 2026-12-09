@@ -32,7 +32,7 @@ describe('release-scope classifier', () => {
     expect(releaseScope.isMakerOwnedPath('packages/dsh-maker/package.json')).toBe(true);
     expect(releaseScope.isMakerOwnedPath('packages/dsh-maker/lib/index.js')).toBe(true);
     expect(releaseScope.isMakerOwnedPath('packages/dsh-maker/INSTALL.md')).toBe(true);
-    expect(releaseScope.isMakerOwnedPath('scripts/package-maker-dsh-plugin.js')).toBe(true);
+    expect(releaseScope.isMakerOwnedPath('packages/dsh-maker/CHANGELOG.md')).toBe(true);
     expect(releaseScope.isMakerOwnedPath('.github/workflows/publish-dsh-maker-plugin.yml')).toBe(
       true
     );

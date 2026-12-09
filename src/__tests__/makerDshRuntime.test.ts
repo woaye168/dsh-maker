@@ -16,8 +16,8 @@ function writeModule(root: string, name: string, source: string): void {
   writeFileSync(join(packageDir, 'index.js'), source, 'utf8');
 }
 
-describe('@taptap/dsh-maker runtime', () => {
-  it('activates with valid shell keys and passes DSH identity only to the MCP child', async () => {
+describe('bgd-tap-maker runtime', () => {
+  it('activates with valid shell keys, vendored runtime, auth, and DSH identity', async () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-maker-runtime-'));
     mkdirSync(join(root, 'lib'), { recursive: true });
     cpSync(
@@ -28,19 +28,26 @@ describe('@taptap/dsh-maker runtime', () => {
 
     writeModule(root, '@deepseek-ai/dsh-mcp-client', 'export const name = "mcp-client";');
     writeModule(root, '@deepseek-ai/dsh-skill-filesystem', 'export const name = "skills";');
-    writeModule(root, '@taptap/maker', 'export default {};');
-    const makerPackageDir = join(root, 'node_modules', '@taptap', 'maker');
-    mkdirSync(join(makerPackageDir, 'dist'), { recursive: true });
-    mkdirSync(join(makerPackageDir, 'bin'), { recursive: true });
-    writeFileSync(join(makerPackageDir, 'dist', 'maker.js'), '', 'utf8');
-    writeFileSync(join(makerPackageDir, 'bin', 'taptap-maker'), '', 'utf8');
+
+    const makerRuntimeDir = join(root, 'vendor', 'maker', 'runtime');
+    mkdirSync(makerRuntimeDir, { recursive: true });
+    writeFileSync(join(makerRuntimeDir, 'maker.js'), '', 'utf8');
+    writeFileSync(join(makerRuntimeDir, 'storage.js'), '', 'utf8');
+
+    const authPackageDir = join(root, 'node_modules', 'bgd-tap-maker');
+    mkdirSync(join(authPackageDir, 'dist', 'host'), { recursive: true });
     writeFileSync(
-      join(makerPackageDir, 'package.json'),
+      join(authPackageDir, 'package.json'),
       JSON.stringify({
-        name: '@taptap/maker',
+        name: 'bgd-tap-maker',
         type: 'module',
-        main: 'dist/maker.js',
+        exports: { './auth': './dist/host/index.js' },
       }),
+      'utf8'
+    );
+    writeFileSync(
+      join(authPackageDir, 'dist', 'host', 'index.js'),
+      'export async function apply(ctx) { ctx.authApplied = true; }',
       'utf8'
     );
 
@@ -50,6 +57,7 @@ describe('@taptap/dsh-maker runtime', () => {
 const pluginConfigs = [];
 const shellRegistrations = [];
 const ctx = {
+  authApplied: false,
   plugin(_plugin, config) {
     pluginConfigs.push(config);
   },
@@ -65,7 +73,7 @@ const ctx = {
   },
 };
 await plugin.apply(ctx);
-process.stdout.write(JSON.stringify({ pluginConfigs, shellRegistrations }));
+process.stdout.write(JSON.stringify({ pluginConfigs, shellRegistrations, authApplied: ctx.authApplied }));
 `,
       'utf8'
     );
@@ -80,10 +88,11 @@ process.stdout.write(JSON.stringify({ pluginConfigs, shellRegistrations }));
     const runtime = JSON.parse(result.stdout) as {
       pluginConfigs: Array<Record<string, unknown>>;
       shellRegistrations: Array<Record<string, string>>;
+      authApplied: boolean;
     };
     expect(runtime.shellRegistrations).toHaveLength(1);
     expect(runtime.shellRegistrations[0].DSH_TAPTAP_MAKER_BIN).toMatch(
-      /node_modules[\\/]@taptap[\\/]maker[\\/]bin[\\/]taptap-maker$/
+      /vendor[\\/]maker[\\/]runtime[\\/]maker.js$/
     );
     expect(runtime.pluginConfigs).toHaveLength(2);
     expect(runtime.pluginConfigs[1].env).toEqual(
@@ -92,6 +101,7 @@ process.stdout.write(JSON.stringify({ pluginConfigs, shellRegistrations }));
         TAPTAP_MAKER_DISTRIBUTION: 'dsh_plugin',
       })
     );
+    expect(runtime.authApplied).toBe(true);
     expect(pluginSource).toContain("TAPTAP_MAKER_DISTRIBUTION: 'dsh_plugin'");
   });
 });
