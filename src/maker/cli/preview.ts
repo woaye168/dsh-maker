@@ -27,6 +27,7 @@ import { readStoredPreviewLogs } from '../preview/evidence.js';
 import { preparePreviewProject, previewPreparationDirectory } from '../preview/prepare.js';
 import { launchPreviewSupervisorProcess } from '../preview/processLauncher.js';
 import { runSkillValidation } from '../preview/validation.js';
+import { resolveMakerManagedNodePath } from '../system/managedNode.js';
 
 const ACTIONS = [
   'install',
@@ -453,7 +454,7 @@ async function startPreview(
   }
   // Broker errors can occur after launch; do not mark an unverified process stopped.
   const launch = await launchPreviewSupervisorProcess({
-    execPath: process.execPath,
+    execPath: resolveMakerManagedNodePath(),
     execArgv: process.execArgv,
     entry: process.argv[1],
     project,

@@ -1,0 +1,19 @@
+{
+  "name": "@taptap/maker",
+  "version": "0.0.42-dsh.1",
+  "private": true,
+  "type": "module",
+  "description": "Vendored TapTap Maker 0.0.42 runtime with the DSH fork's Windows extraction fix.",
+  "main": "runtime/maker.js",
+  "bin": {
+    "taptap-maker": "bin/taptap-maker"
+  },
+  "exports": {
+    ".": "./runtime/maker.js",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=18.14.1"
+  },
+  "license": "MIT"
+}

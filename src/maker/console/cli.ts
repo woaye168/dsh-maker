@@ -4,6 +4,8 @@ import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { claimRecoveryMutex as claimSharedRecoveryMutex } from '../system/recoveryMutex.js';
 import { getMakerHome } from '../storage.js';
+import { resolveMakerManagedNodePath } from '../system/managedNode.js';
+
 import {
   getMakerProjectRegistryPath,
   getLegacyMakerProjectRegistryPath,
@@ -500,7 +502,7 @@ async function ensureSession(allowLegacy = false): Promise<Session> {
     }
     const logFile = path.join(home(), 'server.log');
     const launch = await launchConsoleServerProcess({
-      execPath: process.execPath,
+      execPath: resolveMakerManagedNodePath(),
       execArgv: process.execArgv,
       entry: process.argv[1],
       cwd: home(),

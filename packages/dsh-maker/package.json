@@ -1,24 +1,46 @@
 {
-  "name": "@taptap/dsh-maker",
-  "version": "0.1.1",
+  "name": "@local/dsh-maker",
+  "version": "0.2.0",
   "type": "module",
   "description": "DeepSeek Harness plugin: registers the TapTap Maker MCP server and installs Maker workflow + feature skills.",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
+    "./auth": "./dist/host/index.js",
+    "./client": "./client.js",
+    "./icon": "./assets/taptap-maker.png",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
     }
   },
   "files": [
     "lib/index.js",
+    "dist/host/",
+    "client.js",
+    "src/",
+    "scripts/",
     "cordis.patch.yml",
     "skills/",
     "assets/",
-    "README.md"
+    "locale/",
+    "vendor/",
+    "LICENSE",
+    "README.md",
+    "INSTALL.md"
   ],
   "keywords": [
     "deepseek-harness",
@@ -30,7 +52,8 @@
     "skill"
   ],
   "engines": {
-    "node": ">=18.14.1"
+    "node": ">=22.13.0",
+    "dsh": "0.2.2-rc.5"
   },
   "license": "MIT",
   "publishConfig": {
@@ -38,20 +61,34 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/dsh-mcp-client": "^0.1.0-rc.6",
-    "@deepseek-ai/dsh-shell-env": "^0.1.0-rc.6",
-    "@deepseek-ai/dsh-skill-filesystem": "^0.1.0-rc.6"
+    "@deepseek-ai/dsh-mcp-client": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-shell-env": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-skill-filesystem": "^0.2.2-rc.5"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:market": "node scripts/build-market-index.mjs",
+    "test": "npm run build && node --test src/host/*.test.ts src/client/*.test.js test/*.test.js"
   },
   "dependencies": {
-    "@taptap/maker": "0.0.32"
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-mcp-client": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-shell-env": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-skill-filesystem": "0.2.2-rc.5",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-plugin-market-index": "0.2.2-rc.5",
+    "esbuild": "0.27.0"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/taptap/instant-games-open-mcp.git",
+    "url": "git+https://github.com/woaye168/dsh-maker.git",
     "directory": "packages/dsh-maker"
   },
-  "homepage": "https://github.com/taptap/instant-games-open-mcp/tree/main/packages/dsh-maker",
+  "homepage": "https://github.com/woaye168/dsh-maker/tree/main/packages/dsh-maker",
   "bugs": {
-    "url": "https://github.com/taptap/instant-games-open-mcp/issues"
+    "url": "https://github.com/woaye168/dsh-maker/issues"
   }
 }

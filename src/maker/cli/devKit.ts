@@ -843,6 +843,7 @@ async function downloadAndExtractDevKit(
 }
 
 export function extractZip(zipPath: string, targetDir: string, label = 'AI dev kit'): void {
+  let powershellFailure: string | undefined;
   if (process.platform === 'win32') {
     const result = spawnSync(
       'powershell.exe',
@@ -858,10 +859,13 @@ export function extractZip(zipPath: string, targetDir: string, label = 'AI dev k
       ],
       { encoding: 'utf8' }
     );
-    if (result.status !== 0) {
-      throw new Error(`Failed to extract ${label} zip: ${formatSpawnFailure(result)}`);
+    if (result.status === 0) {
+      return;
     }
-    return;
+    // A restrictive execution policy can prevent the signed Archive module from
+    // loading. Fall through to the existing zip-slip-safe Python extractor
+    // instead of changing the user's execution policy.
+    powershellFailure = formatSpawnFailure(result);
   }
 
   const unzipResult = spawnSync('unzip', ['-oq', zipPath, '-d', targetDir], { encoding: 'utf8' });
@@ -884,6 +888,7 @@ export function extractZip(zipPath: string, targetDir: string, label = 'AI dev k
 
   throw new Error(
     [
+      ...(powershellFailure ? [`powershell: ${powershellFailure}`] : []),
       `Failed to extract ${label} zip: unzip: ${formatSpawnFailure(unzipResult)}`,
       ...pythonFailures,
     ].join('; ')

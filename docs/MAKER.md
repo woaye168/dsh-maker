@@ -178,25 +178,22 @@ WorkBuddy 插件位于 `plugins/workbuddy/taptap-maker`，通过
 ## DSH Plugin
 
 DeepSeek Harness（DSH）的 Maker 集成分两层：L1 是 `taptap-maker install --ide dsh` 写入的
-裸 `mcp-client` 行（见下文“环境变量”与 DSH 配置小节）；L2 是 bundle 插件 `@taptap/dsh-maker`，
-位于 `packages/dsh-maker/`，通过 1024Store 对应的公开 npm 包分发，把 **Maker MCP + 技能**
-打包成可一键安装、可 HMR 的 DSH bundle；GitHub Release tarball 保留为预览版和离线备用入口。
+裸 `mcp-client` 行（见下文“环境变量”与 DSH 配置小节）；L2 是本地兼容 fork 的 bundle 插件
+`@local/dsh-maker`，位于 `packages/dsh-maker/`。它通过公开 Git 仓库与 GitHub Pages 索引分发，
+把 **Maker MCP + 技能 + 详情页鉴权设置** 打包成可在线安装、可更新的 DSH bundle，不发布 npm 或 tarball。
 
 插件由一个 bundle patch 行（`id: taptap-maker`）在激活时挂两个子插件并注册一个 shell 环境变量：
 宿主平面 `skill-filesystem` 实例（`providerName: maker` + `bundledSkillDir: skills/`，只读挂本包
-技能）、`dsh-mcp-client`（`require.resolve('@taptap/maker')` 解析出 `dist/maker.js`，以绝对 Node
+技能）、`dsh-mcp-client`（从 `vendor/maker/runtime/maker.js` 启动随包 runtime，以绝对 Node
 启动，不用 npx），以及 `DSH_TAPTAP_MAKER_BIN`（随包 CLI 绝对路径，供一次性 `init`/
 `agents update`/`mcp report` 用）。技能包含核心工作流 `taptap-maker-dsh` 与广告/云存档/排行榜
-三个功能指南，均
-内置“以工程内 `engine-docs` 为准、禁止网上搜错文档”的防错引导。
+三个功能指南，均内置“以工程内 `engine-docs` 为准、禁止网上搜错文档”的防错引导。
 
-与 Codex/WorkBuddy 的 ZIP marketplace 分发不同，DSH 使用标准 bundle npm 包：`dsh plugin add`
-由 pnpm 从 npm registry 安装 `@taptap/dsh-maker`，也支持本地 tarball。它不经过
-`scripts/package-maker-client-plugins.js`，也不属于 `config/maker-plugin-version.json` 的插件
-版本线；它精确锁定随包实际提供能力的 `@taptap/maker` 版本。稳定 DSH 包当前使用
-`@taptap/maker@0.0.32`；develop 可先用明确标记的 Maker beta 验证，main 只能使用已核对的
-稳定 Maker artifact 并发布 npm `latest`。发布工作流会先确认 Maker 依赖版本已发布到 npm，
-但版本存在不等于新能力已进入稳定包。完整设计、安装与配置见 [DSH_PLUGIN.md](DSH_PLUGIN.md)。
+与 Codex/WorkBuddy 的 ZIP marketplace 分发不同，DSH 使用标准 bundle Git 包：Discover 索引
+将版本映射到公开仓库的固定 commit，由 pnpm 安装。发布时升级插件 manifest 版本并推送
+`dsh-maker-v<version>` Tag，`publish-dsh-maker-plugin.yml` 自动测试、生成索引并部署 Pages。
+`client.js` 与 `dist/host/index.js` 必须随发布 commit 提交，避免要求用户执行构建。完整设计、
+安装与配置见 [DSH_PLUGIN.md](DSH_PLUGIN.md)。
 
 ## 本地测试
 

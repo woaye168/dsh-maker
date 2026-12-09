@@ -1,7 +1,11 @@
+import { makerCapabilityRoutingForDistribution } from './dshCapabilityRouting.js';
+
 /**
  * Concise Maker capability index shared by MCP initialization and project policy generation.
  */
 function formatMakerCapabilityRoutingIndex(options: { includeFeedback: boolean }): string {
+  const dshIndex = makerCapabilityRoutingForDistribution();
+  if (dshIndex) return dshIndex;
   return [
     'TapTap Maker routing index:',
     '- Start/resume/status: maker://status; fallback maker_status_lite.',
@@ -46,3 +50,8 @@ export const MAKER_CAPABILITY_ROUTING_INDEX = formatMakerCapabilityRoutingIndex(
 export const MAKER_PROJECT_POLICY_ROUTING_INDEX = formatMakerCapabilityRoutingIndex({
   includeFeedback: false,
 });
+
+/** Resolve project policy at generation time, not at module import time. */
+export function getMakerProjectPolicyRoutingIndex(): string {
+  return formatMakerCapabilityRoutingIndex({ includeFeedback: false });
+}

@@ -40,6 +40,8 @@ import {
   loadTapAuth,
 } from '../storage.js';
 import { listMakerProjects } from '../cli/projects.js';
+import { resolveMakerManagedNodePath } from '../system/managedNode.js';
+
 import {
   inspectMakerDirectoryGitStatus,
   inspectMakerRemoteSyncStatus,
@@ -153,6 +155,7 @@ import {
   createMakerRemoteProxyManager,
   type MakerRemoteProxyManager,
 } from './remoteProxyManager.js';
+import { filterDshVisibleTools } from './dshToolVisibility.js';
 
 export {
   materializeRemoteProxyToolAssets,
@@ -451,10 +454,10 @@ export async function listMakerTools(
 ): Promise<{ tools: RemoteToolDefinition[] }> {
   // Keep the legacy options shape for callers while making registration independent of context.
   return {
-    tools: [
+    tools: filterDshVisibleTools([
       ...(tools as unknown as RemoteToolDefinition[]),
       ...createStaticRemoteProxyToolDefinitions(),
-    ],
+    ]),
   };
 }
 
@@ -1388,9 +1391,11 @@ export async function formatStatus(
   const projectHealthText = projectHealth ? formatMakerProjectHealthStatus(projectHealth) : '';
   const { inspectWorkbenchStatus } = await import('../console/cli.js');
   const workbenchStatus = await inspectWorkbenchStatus(identify.projectRoot || undefined);
-  const workbenchSummaryLine = workbenchStatus.serviceRunning
-    ? `- workbench: running (project_tab_active=${workbenchStatus.projectTabActive === true}, canvas_ready=${workbenchStatus.canvasPageReady === true}, auto_open=${workbenchStatus.autoOpenWorkbench ? 'on' : 'off'}${workbenchStatus.versionConflict ? ', version_conflict=true' : ''}${workbenchStatus.url ? `, url=${workbenchStatus.url}` : ''})`
-    : `- workbench: closed (auto_open=${workbenchStatus.autoOpenWorkbench ? 'on' : 'off'})`;
+  const workbenchSummaryLine = pluginDistribution?.client === 'dsh'
+    ? ''
+    : workbenchStatus.serviceRunning
+      ? `- workbench: running (project_tab_active=${workbenchStatus.projectTabActive === true}, canvas_ready=${workbenchStatus.canvasPageReady === true}, auto_open=${workbenchStatus.autoOpenWorkbench ? 'on' : 'off'}${workbenchStatus.versionConflict ? ', version_conflict=true' : ''}${workbenchStatus.url ? `, url=${workbenchStatus.url}` : ''})`
+      : `- workbench: closed (auto_open=${workbenchStatus.autoOpenWorkbench ? 'on' : 'off'})`;
   let projectSection: string;
   if (projectContext.roots.status === 'ambiguous') {
     projectSection = [
@@ -1401,7 +1406,9 @@ export async function formatStatus(
     projectSection = [
       '目标目录已绑定 Maker 项目。',
       '请继续在当前绑定项目上执行状态、提交、构建等操作；用户明确要求切换或重新拉取项目时，再进入项目选择流程。',
-      '本地 Maker 工作流请参考 taptap-maker-local workflow guide document；CLI 负责初始化/PAT/app/clone，MCP 只保留状态和同步构建。',
+      pluginDistribution?.client === 'dsh'
+        ? '本地开发请加载 taptap-maker-dsh Skill；每次项目工具调用显式传 target_dir。'
+        : '本地 Maker 工作流请参考 taptap-maker-local workflow guide document；CLI 负责初始化/PAT/app/clone，MCP 只保留状态和同步构建。',
     ].join('\n');
   } else if (isLikelyAiDialogueDirectory(targetDir)) {
     projectSection = formatAiDialogueDirectoryHint(targetDir);
@@ -2602,7 +2609,7 @@ export function resolveEmbeddedProxyCommand(options?: { makerEntry?: string }): 
   }
 
   return {
-    command: process.execPath,
+    command: resolveMakerManagedNodePath(),
     args: [path.resolve(makerEntry), '__maker-proxy'],
   };
 }
@@ -3169,6 +3176,16 @@ async function attachBuildSuccessSideEffects(
   return attachRuntimeLogWatch(withPreview, options.startRuntimeLogWatch);
 }
 
+export async function attachMakerBuildSuccessSideEffectsForTest(
+  buildResult: RemoteBuildResult,
+  options: {
+    refreshPreview?: RefreshMakerPreview;
+    startRuntimeLogWatch?: StartRuntimeLogWatch;
+  }
+): Promise<RemoteBuildResult> {
+  return attachBuildSuccessSideEffects(buildResult, options);
+}
+
 function isRemoteToolError(result: unknown): boolean {
   return Boolean(result && typeof result === 'object' && (result as { isError?: unknown }).isError);
 }
@@ -3222,7 +3239,7 @@ async function attachRuntimeLogWatch(
       ...buildResult,
       runtimeLogWatch: {
         started: false,
-        command: formatRuntimeLogWatchCommand(buildResult).text,
+        command: 'unavailable: runtime log watcher did not start',
         runtimeLog: getRuntimeLogFilePath(buildResult.projectRoot),
         error: error instanceof Error ? error.message : String(error),
       },
@@ -3466,7 +3483,7 @@ function waitForSpawnError(child: ChildProcess): Promise<Error | undefined> {
   });
 }
 
-function formatRuntimeLogWatchCommand(buildResult: RemoteBuildResult): {
+export function formatRuntimeLogWatchCommand(buildResult: RemoteBuildResult): {
   command: string;
   args: string[];
   text: string;
@@ -3485,10 +3502,11 @@ function formatRuntimeLogWatchCommand(buildResult: RemoteBuildResult): {
     '--server-url',
     buildResult.serverUrl,
   ];
+  const command = resolveMakerManagedNodePath();
   return {
-    command: process.execPath,
+    command,
     args,
-    text: formatLocalShellCommand([process.execPath, ...args]),
+    text: formatLocalShellCommand([command, ...args]),
   };
 }
 

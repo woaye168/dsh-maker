@@ -3,7 +3,9 @@ import { CONSOLE_ACTIONS, type ConsoleExecutor } from './types.js';
 import { sanitizeDiagnosticValue } from '../server/diagnosticRedaction.js';
 import { checkMakerLuaLspProject } from '../system/luaLsp.js';
 import { executePreviewOperation } from '../cli/preview.js';
+import { resolveMakerManagedNodePath } from '../system/managedNode.js';
 import type { PreviewOwner } from '../preview/owner.js';
+
 
 export function createConsoleExecutor(options: {
   entry: string;
@@ -100,7 +102,7 @@ export function createConsoleExecutor(options: {
       '--json',
     ];
     return new Promise((resolve) => {
-      const child = spawn(process.execPath, args, {
+      const child = spawn(resolveMakerManagedNodePath(), args, {
         cwd: project,
         detached: ownsProcessGroup,
         windowsHide: true,

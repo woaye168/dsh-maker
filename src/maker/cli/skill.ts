@@ -40,6 +40,19 @@ export function formatMakerSkillStatus(
   } = {}
 ): string {
   const pluginDistribution = resolveMakerPluginDistribution();
+  if (pluginDistribution?.client === 'dsh') {
+    return [
+      'TapTap Maker DSH workflow',
+      '- Load the installed taptap-maker-dsh Skill for project workflows.',
+      '- Pass an explicit target_dir to project tools; DSH does not provide MCP Roots.',
+      '- Use project AGENTS.md and engine-docs/ as implementation sources of truth.',
+      '- Local preview uses taptap-maker preview --target-dir and never commits or remotely builds.',
+      '- Explicit remote build/submit/push uses maker_build_current_directory after checking status.',
+      '- Create project resources under assets/ and use generate_resource_meta when required.',
+      '- For infrastructure failures, diagnose first and ask once before a sanitized mcp report.',
+      '- Initialize with taptap-maker init --skip-mcp-install; the plugin already provides MCP.',
+    ].join('\n');
+  }
   const clientPluginDistribution =
     pluginDistribution && pluginDistribution.client !== 'dsh' ? pluginDistribution : undefined;
   const bundledSkills = clientPluginDistribution

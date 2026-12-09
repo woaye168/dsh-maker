@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
-import { buildWindowsBackgroundLaunchScripts } from '../maker/system/backgroundProcess';
+import { buildWindowsBackgroundLaunchScripts, selectWindowsBackgroundEnvironment } from '../maker/system/backgroundProcess';
 import { launchPreviewSupervisorProcess } from '../maker/preview/processLauncher';
 import { launchConsoleServerProcess } from '../maker/console/processLauncher';
 
@@ -106,6 +106,16 @@ windowsTest('Windows setup failure stops before running the native command', () 
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('forwards the configured ordinary Node executable to background services', () => {
+  expect(selectWindowsBackgroundEnvironment({ TAPTAP_MAKER_NODE_BIN: 'C:\\Runtime\\node.exe' }))
+    .toMatchObject({ TAPTAP_MAKER_NODE_BIN: 'C:\\Runtime\\node.exe' });
+});
+
+test('preserves Electron Node mode only when the existing launcher requires it', () => {
+  expect(selectWindowsBackgroundEnvironment({ ELECTRON_RUN_AS_NODE: '1' }))
+    .toMatchObject({ ELECTRON_RUN_AS_NODE: '1' });
 });
 
 test.each(['preview', 'console'])('%s uses the Windows broker at execution time', async (kind) => {
