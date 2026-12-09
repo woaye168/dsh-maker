@@ -172,7 +172,27 @@ jobs:
             if [[ "$RELEASE_VERSION" == *-* ]]; then npm_tag=next; fi
             npm publish "$TARBALL" --access public --tag "$npm_tag"
           fi
-          verified_shasum="$(npm view "$PACKAGE_NAME@$RELEASE_VERSION" dist.shasum --registry=https://registry.npmjs.org/)"
+          verified_shasum=""
+          for attempt in {1..18}; do
+            set +e
+            candidate_shasum="$(npm view "$PACKAGE_NAME@$RELEASE_VERSION" dist.shasum --registry=https://registry.npmjs.org/ 2>"$view_error")"
+            view_status=$?
+            set -e
+            if [[ $view_status -eq 0 ]]; then
+              verified_shasum="$candidate_shasum"
+              break
+            fi
+            if ! grep -q 'E404' "$view_error"; then
+              echo "::error::Unable to verify the published npm version."
+              cat "$view_error"
+              exit 1
+            fi
+            if [[ $attempt -lt 18 ]]; then sleep 10; fi
+          done
+          if [[ -z "$verified_shasum" ]]; then
+            echo "::error::$PACKAGE_NAME@$RELEASE_VERSION is not visible after 180 seconds. The upload may already have succeeded; do not republish. Check npm and rerun this workflow later."
+            exit 1
+          fi
           if [[ "$verified_shasum" != "$local_shasum" ]]; then
             echo "::error::Published npm shasum does not match the tested artifact."
             exit 1
