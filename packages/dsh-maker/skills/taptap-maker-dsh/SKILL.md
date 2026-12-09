@@ -69,11 +69,12 @@ Bash：
 
 在任意工作区收到“初始化项目”“创建项目”“继续 Maker 开发”等请求时，先以当前会话的实际工作目录为目标：
 
-1. 先运行随包 CLI `doctor --target-dir <当前目录>`，并检查当前目录或任一父目录的 `.maker-mcp/config.json`；子目录不能误判成未绑定项目。
-2. 已存在时调用 `maker_status_lite` 并显式传该目录，报告已初始化状态，不重复 clone 或创建应用。
-3. 不存在且目录为空时，按用户意图走标准初始化或新建项目流程。目录非空、路径冲突或检出位于其他 Git 仓库内时，展示 doctor 和风险结果，等待用户明确确认后再执行；不要把“保留不冲突文件”当成默认授权。
-4. 用户明确给出其他项目路径时以该路径为准；本插件不会向 MCP 自动广播 cwd。
-5. 初始化退出码为 0 不足以证明 dev-kit 成功。若出现 `dev_kit_warning` 或 `done.dev_kit_ready=false`，报告不完整状态并运行随包 CLI `dev-kit update --target-dir <PROJECT>`，再用 `doctor` 核实；不要重复 clone、创建应用或重复安装 MCP。
+1. **先检查账号连接**：运行随包 CLI `doctor --target-dir <当前目录>`，查看 Auth 中的 PAT 与 Tap auth 状态，不读取或输出 Token。缺少 PAT 时停止初始化，明确引导用户打开 **Plugins → TapTap Maker → 获取Token**，在官方网页完成授权后，再重新运行 `doctor` 确认。不得先执行到一半才报未登录，不得让用户把 Token 发到聊天中。环境变量、网络或服务异常要分别说明，不能一律当成未配置。
+2. 检查当前目录或任一父目录的 `.maker-mcp/config.json`；子目录不能误判成未绑定项目。
+3. 已存在时调用 `maker_status_lite` 并显式传该目录，报告已初始化状态，不重复 clone 或创建应用。
+4. 不存在且目录为空时，按用户意图走标准初始化或新建项目流程。目录非空、路径冲突或检出位于其他 Git 仓库内时，展示 doctor 和风险结果，等待用户明确确认后再执行；不要把“保留不冲突文件”当成默认授权。
+5. 用户明确给出其他项目路径时以该路径为准；本插件不会向 MCP 自动广播 cwd。
+6. 初始化退出码为 0 不足以证明 dev-kit 成功。若出现 `dev_kit_warning` 或 `done.dev_kit_ready=false`，报告不完整状态并运行随包 CLI `dev-kit update --target-dir <PROJECT>`，再用 `doctor` 核实；不要重复 clone、创建应用或重复安装 MCP。
 
 ## 新建项目
 

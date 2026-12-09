@@ -107,6 +107,8 @@ jobs:
             package/skills/taptap-maker-dsh/SKILL.md
             package/vendor/maker/runtime/maker.js
             package/vendor/maker/runtime/storage.js
+            package/vendor/maker/runtime/login.js
+            package/vendor/maker/runtime/tapAuth.js
             package/assets/taptap-maker.png
             package/CHANGELOG.md
           )
@@ -134,7 +136,7 @@ jobs:
           cd "$install_dir"
           npm init -y >/dev/null
           npm install --ignore-scripts "$GITHUB_WORKSPACE/$TARBALL"
-          node -e "const fs=require('node:fs'); const root='node_modules/bgd-tap-maker'; for (const file of ['lib/index.js','dist/host/index.js','client.js','vendor/maker/runtime/maker.js','vendor/maker/runtime/storage.js','cordis.patch.yml']) { if (!fs.existsSync(root+'/'+file)) throw new Error('Missing installed file: '+file) } const manifest=require('./'+root+'/package.json'); if (manifest.name!=='bgd-tap-maker') throw new Error('Unexpected installed package '+manifest.name); console.log('Verified '+manifest.name+'@'+manifest.version)"
+          node -e "const fs=require('node:fs'); const root='node_modules/bgd-tap-maker'; for (const file of ['lib/index.js','dist/host/index.js','client.js','vendor/maker/runtime/maker.js','vendor/maker/runtime/storage.js','vendor/maker/runtime/login.js','vendor/maker/runtime/tapAuth.js','cordis.patch.yml']) { if (!fs.existsSync(root+'/'+file)) throw new Error('Missing installed file: '+file) } const manifest=require('./'+root+'/package.json'); if (manifest.name!=='bgd-tap-maker') throw new Error('Unexpected installed package '+manifest.name); console.log('Verified '+manifest.name+'@'+manifest.version)"
           node --input-type=module -e "import {pathToFileURL} from 'node:url'; import {resolve} from 'node:path'; const plugin=await import(pathToFileURL(resolve('node_modules/bgd-tap-maker/lib/index.js')).href); if (typeof plugin.apply!=='function') throw new Error('Missing apply export')"
 
       - name: Publish exact npm version

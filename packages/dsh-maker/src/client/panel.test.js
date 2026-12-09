@@ -12,13 +12,7 @@ import {
   resolveMakerAuthApi,
   validateTokenDraft,
 } from './contract.js';
-import {
-  STYLES,
-  createMakerTokenPanelView,
-  definition,
-  en,
-  zh,
-} from './panel.js';
+import { STYLES, createMakerTokenPanelView, definition, en, zh } from './panel.js';
 
 const BASE_STATUS = {
   configuration: 'ready',
@@ -86,13 +80,16 @@ function render(overrides = {}) {
     onClearCancel() {},
     onCheck() {},
     onRetry() {},
+    onStartLogin() {},
+    onCancelLogin() {},
     ...overrides,
   });
 }
 
 function buttonByLabel(tree, label) {
-  const matches = collect(tree, (node) => node.type === 'button')
-    .filter((node) => textOf(node) === label);
+  const matches = collect(tree, (node) => node.type === 'button').filter(
+    (node) => textOf(node) === label
+  );
   assert.equal(matches.length, 1, `Expected one button: ${label}`);
   return matches[0];
 }
@@ -101,6 +98,13 @@ function remoteApi(overrides = {}) {
   return {
     async getStatus() {
       return { ok: true, value: { ...BASE_STATUS, ...overrides } };
+    },
+    async startLogin() {
+      return { ok: true, value: { ...BASE_STATUS, ...overrides } };
+    },
+    async cancelLogin(input) {
+      assert.equal(typeof input.attemptId, 'string');
+      return { ok: true, value: { ...BASE_STATUS, ...overrides, login: null } };
     },
     async saveToken(input) {
       assert.equal(typeof input.token, 'string');
@@ -151,20 +155,34 @@ test('status projection accepts the real Host contract and drops secrets and raw
 
 test('status projection rejects malformed evidence instead of inventing a check result', () => {
   assert.throws(() => normalizeMakerAuthStatus({}), /invalid_response/);
-  assert.throws(() => normalizeMakerAuthStatus({ ...BASE_STATUS, actualStatus: 'probably-ok' }), /invalid_response/);
-  assert.throws(() => normalizeMakerAuthStatus({ ...BASE_STATUS, scheduledExpiresAt: 'not-a-date' }), /invalid_response/);
-  assert.throws(() => normalizeMakerAuthStatus({ ...BASE_STATUS, check: { status: 'unknown' } }), /invalid_response/);
+  assert.throws(
+    () => normalizeMakerAuthStatus({ ...BASE_STATUS, actualStatus: 'probably-ok' }),
+    /invalid_response/
+  );
+  assert.throws(
+    () => normalizeMakerAuthStatus({ ...BASE_STATUS, scheduledExpiresAt: 'not-a-date' }),
+    /invalid_response/
+  );
+  assert.throws(
+    () => normalizeMakerAuthStatus({ ...BASE_STATUS, check: { status: 'unknown' } }),
+    /invalid_response/
+  );
 });
 
 test('Token draft validation trims input and bounds length without logging it', () => {
-  assert.deepEqual(validateTokenDraft('  synthetic-token  '), { ok: true, value: 'synthetic-token' });
+  assert.deepEqual(validateTokenDraft('  synthetic-token  '), {
+    ok: true,
+    value: 'synthetic-token',
+  });
   assert.deepEqual(validateTokenDraft('   '), { ok: false, key: 'tokenRequired' });
   assert.deepEqual(validateTokenDraft('x'.repeat(16_385)), { ok: false, key: 'tokenTooLong' });
 });
 
 test('exclusive runner rejects duplicate submission and resets after failure', async () => {
   let release;
-  const pending = new Promise((resolve) => { release = resolve; });
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
   let calls = 0;
   const runner = createExclusiveRunner();
   const first = runner.run('save', async () => {
@@ -172,12 +190,21 @@ test('exclusive runner rejects duplicate submission and resets after failure', a
     await pending;
   });
   assert.equal(runner.active, 'save');
-  assert.equal(await runner.run('save', async () => { calls += 1; }), false);
+  assert.equal(
+    await runner.run('save', async () => {
+      calls += 1;
+    }),
+    false
+  );
   assert.equal(calls, 1);
   release();
   assert.equal(await first, true);
   assert.equal(runner.active, '');
-  await assert.rejects(runner.run('check', async () => { throw new Error('synthetic failure'); }));
+  await assert.rejects(
+    runner.run('check', async () => {
+      throw new Error('synthetic failure');
+    })
+  );
   assert.equal(runner.active, '');
 });
 
@@ -193,7 +220,9 @@ test('Remote adapter mounts official descriptors and resolves remote.makerAuth t
           async $mount(contribution) {
             assert.equal(contribution, TYPERT_REMOTE);
             mounted = api;
-            return async () => { mounted = undefined; };
+            return async () => {
+              mounted = undefined;
+            };
           },
         };
       }
@@ -201,7 +230,10 @@ test('Remote adapter mounts official descriptors and resolves remote.makerAuth t
     },
   };
   assert.equal(await resolveMakerAuthApi(ctx), api);
-  assert.deepEqual(TYPERT_REMOTE.descriptors.map((item) => item.method), MAKER_AUTH_METHODS);
+  assert.deepEqual(
+    TYPERT_REMOTE.descriptors.map((item) => item.method),
+    MAKER_AUTH_METHODS
+  );
   const save = TYPERT_REMOTE.descriptors.find((item) => item.method === 'saveToken');
   assert.equal(save.parameters[0].wire, 'input');
   assert.equal(save.parameters[0].codec.mode, 'strict');
@@ -241,12 +273,16 @@ test('Remote failures expose only canonical codes, never server messages', async
   });
   await assert.rejects(
     invokeMakerAuth(api, 'getStatus'),
-    (error) => error.code === 'invalid_token' && !error.message.includes('synthetic-secret'),
+    (error) => error.code === 'invalid_token' && !error.message.includes('synthetic-secret')
   );
 });
 
 test('password input never backfills Host data and show/hide switches only the new draft', () => {
-  const secretStatus = { ...BASE_STATUS, token: 'synthetic-secret', raw: { token: 'synthetic-secret' } };
+  const secretStatus = {
+    ...BASE_STATUS,
+    token: 'synthetic-secret',
+    raw: { token: 'synthetic-secret' },
+  };
   const hidden = render({ status: secretStatus, draft: '' });
   const input = collect(hidden, (node) => node.type === 'input')[0];
   assert.equal(input.props.type, 'password');
@@ -301,8 +337,12 @@ test('unconfigured view saves a new Token and does not offer a destructive clear
     },
   });
   assert.ok(buttonByLabel(tree, translate('saveToken')));
-  assert.equal(collect(tree, (node) => node.type === 'button')
-    .some((node) => textOf(node) === translate('clearToken')), false);
+  assert.equal(
+    collect(tree, (node) => node.type === 'button').some(
+      (node) => textOf(node) === translate('clearToken')
+    ),
+    false
+  );
   assert.equal(buttonByLabel(tree, translate('checkNow')).props.disabled, true);
 });
 
@@ -339,7 +379,17 @@ test('error and success notices use accessible roles', () => {
 
 test('locale dictionaries stay aligned and cover every actual status', () => {
   assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort());
-  for (const status of ['unknown', 'unconfigured', 'valid', 'expired', 'invalid', 'forbidden', 'network-error', 'service-error', 'protocol-error']) {
+  for (const status of [
+    'unknown',
+    'unconfigured',
+    'valid',
+    'expired',
+    'invalid',
+    'forbidden',
+    'network-error',
+    'service-error',
+    'protocol-error',
+  ]) {
     const tree = render({ status: { ...BASE_STATUS, actualStatus: status } });
     assert.ok(textOf(tree).length > 0);
   }
@@ -359,7 +409,9 @@ test('ModuleLoader factory registers only the bundle config Slot and page view',
     get(key) {
       return key === 'makerAuth' ? api : undefined;
     },
-    effect(callback) { return callback(); },
+    effect(callback) {
+      return callback();
+    },
     locale: {
       register(namespace, values) {
         dictionary = { namespace, values };
@@ -388,8 +440,16 @@ test('ModuleLoader factory registers only the bundle config Slot and page view',
 
 test('theme and source audit forbids browser storage, secret logging, and DSH Client imports', async () => {
   const allowedTokens = new Set([
-    'bg-base', 'bg-layer-1', 'bg-layer-2', 'border-l1', 'border-l2', 'brand-primary',
-    'label-primary', 'label-secondary', 'state-error-primary', 'state-success-primary',
+    'bg-base',
+    'bg-layer-1',
+    'bg-layer-2',
+    'border-l1',
+    'border-l2',
+    'brand-primary',
+    'label-primary',
+    'label-secondary',
+    'state-error-primary',
+    'state-success-primary',
     'state-warn-primary',
   ]);
   for (const match of STYLES.matchAll(/var\(--dsw-alias-([a-z0-9-]+)\)/giu)) {
@@ -397,7 +457,10 @@ test('theme and source audit forbids browser storage, secret logging, and DSH Cl
   }
   for (const name of ['contract.js', 'panel.js']) {
     const source = await readFile(new URL(`./${name}`, import.meta.url), 'utf8');
-    assert.doesNotMatch(source, /localStorage|sessionStorage|document\.body|appendChild|console\.|host\.call|ctx\.remote\.maker|@deepseek-ai\/dsh-client/);
+    assert.doesNotMatch(
+      source,
+      /localStorage|sessionStorage|document\.body|appendChild|console\.|host\.call|ctx\.remote\.maker|@deepseek-ai\/dsh-client/
+    );
   }
 });
 
@@ -406,9 +469,18 @@ test('generated browser artifact has the real loader shape and valid syntax', as
   assert.doesNotThrow(() => new Function(source));
   let loaded;
   vm.runInNewContext(source, {
-    window: { __ModuleLoader__: { load(value) { loaded = value; } } },
+    window: {
+      __ModuleLoader__: {
+        load(value) {
+          loaded = value;
+        },
+      },
+    },
   });
   assert.equal(loaded.id, 'bgd-tap-maker');
   assert.equal(typeof loaded.factory, 'function');
-  assert.doesNotMatch(source, /localStorage|sessionStorage|console\.|host\.call|ctx\.remote\.maker|@deepseek-ai\/dsh-client/);
+  assert.doesNotMatch(
+    source,
+    /localStorage|sessionStorage|console\.|host\.call|ctx\.remote\.maker|@deepseek-ai\/dsh-client/
+  );
 });

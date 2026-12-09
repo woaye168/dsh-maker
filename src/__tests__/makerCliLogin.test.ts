@@ -153,6 +153,31 @@ describe('maker CLI login', () => {
     expect(result.token).toBe('tmpct_retry_success');
   });
 
+  test('cancels a pending poll without retrying the login', async () => {
+    const controller = new AbortController();
+    const fetchImpl = jest.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.signal?.aborted) throw init.signal.reason;
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({}),
+      } as Response;
+    }) as jest.MockedFunction<typeof fetch>;
+    const login = loginWithCliAuthCode({
+      env: 'production',
+      openBrowser: false,
+      pollIntervalMs: 60_000,
+      fetchImpl,
+      signal: controller.signal,
+    });
+
+    await Promise.resolve();
+    controller.abort(new Error('User cancelled login'));
+
+    await expect(login).rejects.toThrow('User cancelled login');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   test('limits pending poll delay to the login deadline', async () => {
     jest.useFakeTimers();
     const fetchImpl = jest.fn(async () => ({

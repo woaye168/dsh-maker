@@ -83,7 +83,12 @@ export function resolveManagedNode(config, execPath = process.execPath) {
   const asarRoot = path.dirname(path.dirname(path.dirname(path.dirname(path.dirname(root)))));
   const candidate = path.resolve(
     asarRoot,
-    'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node.exe'
+    'runtime',
+    'primary-runtime',
+    'dependencies',
+    'node',
+    'bin',
+    'node.exe'
   );
   return existsSync(candidate) ? candidate : undefined;
 }
@@ -133,5 +138,5 @@ export async function apply(ctx, config = {}) {
   });
   // Register the independent Token service for the plugin detail page.
   const auth = await import('bgd-tap-maker/auth');
-  await auth.apply(ctx);
+  await auth.apply(ctx, { officialTapAuth: auth.createOfficialTapAuth() });
 }

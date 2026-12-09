@@ -1,6 +1,9 @@
 import type { Context } from '@deepseek-ai/cordis';
 import { createOfficialMakerStorage } from './officialStorage.ts';
 import { MakerAuthService } from './MakerAuthService.ts';
+import { createOfficialMakerLogin } from './officialLogin.ts';
+
+export { createOfficialTapAuth } from './officialTapAuth.ts';
 
 import type { MakerAuthServiceOptions } from './contracts.ts';
 
@@ -10,6 +13,7 @@ export const inject = ['credentials'];
 export async function apply(ctx: Context, options: MakerAuthServiceOptions = {}): Promise<void> {
   await ctx.plugin(MakerAuthService, {
     officialStorage: options.officialStorage ?? createOfficialMakerStorage(),
+    officialLogin: options.officialLogin ?? createOfficialMakerLogin(options.environment),
     ...options,
   });
   const registry = ctx.get('typert');
@@ -38,6 +42,9 @@ export type {
   MakerCredentialRecordInfo,
   MakerCredentials,
   MakerOfficialStorageBridge,
+  MakerOfficialLoginBridge,
+  MakerOfficialTapAuthBridge,
+  MakerLoginView,
   MakerOfficialSync,
   MakerSaveTokenInput,
 } from './contracts.ts';

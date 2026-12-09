@@ -15,11 +15,14 @@ test('official storage uses the upstream PAT file contract', async (t) => {
     else process.env.TAPTAP_MAKER_HOME = previousHome;
   });
   try {
-    await writeFile(file, JSON.stringify({
-      token: 'synthetic-existing',
-      expires_at: '2026-12-31T00:00:00.000Z',
-      user_name: 'fixture',
-    }));
+    await writeFile(
+      file,
+      JSON.stringify({
+        token: 'synthetic-existing',
+        expires_at: '2026-12-31T00:00:00.000Z',
+        user_name: 'fixture',
+      })
+    );
     const bridge = createOfficialMakerStorage();
     await bridge.savePat({ token: 'synthetic-replacement' });
     const value = await bridge.readPat();

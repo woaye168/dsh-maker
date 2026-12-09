@@ -4,6 +4,7 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import {
   MakerAuthError,
   type MakerAuthCheck,
+  type MakerAuthErrorCode,
   type MakerAuthServiceOptions,
   type MakerAuthStatus,
   type MakerAuthSource,
@@ -76,6 +77,15 @@ export class MakerAuthService extends TypertRemoteService {
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
   private readonly lifetime = new AbortController();
+  private loginAttempt:
+    | {
+        id: string;
+        controller: AbortController;
+        authorizeUrl: string;
+        expiresAt: string;
+      }
+    | undefined;
+  private loginError: MakerAuthErrorCode | null = null;
   private mutationTail: Promise<void> = Promise.resolve();
   private volatileCheck: VolatileCheck | undefined;
   private disposed = false;
@@ -94,6 +104,7 @@ export class MakerAuthService extends TypertRemoteService {
       () => () => {
         this.disposed = true;
         this.lifetime.abort();
+        this.loginAttempt?.controller.abort();
       },
       'maker-auth: request lifetime'
     );
@@ -163,6 +174,13 @@ export class MakerAuthService extends TypertRemoteService {
       } catch {
         throw new MakerAuthError('official-store-write-failed');
       }
+      if (this.options.officialTapAuth) {
+        try {
+          await this.options.officialTapAuth.clear();
+        } catch {
+          throw new MakerAuthError('official-store-write-failed');
+        }
+      }
       try {
         await this.credentials.deleteRecord(MAKER_AUTH_CREDENTIAL_KEY);
       } catch {
@@ -171,6 +189,71 @@ export class MakerAuthService extends TypertRemoteService {
       this.volatileCheck = undefined;
       return this.statusFrom(await this.readSnapshot());
     });
+  }
+
+  /** Start a recoverable official browser attempt and return without waiting for the user. */
+  @Remote
+  async startLogin(): Promise<MakerAuthStatus> {
+    this.assertActive();
+    if (this.loginAttempt) return this.getStatus();
+    const login = this.options.officialLogin;
+    if (!login) throw new MakerAuthError('login-unavailable');
+    const controller = new AbortController();
+    const cancel = () => controller.abort(this.lifetime.signal.reason);
+    this.lifetime.signal.addEventListener('abort', cancel, { once: true });
+    let attempt: NonNullable<MakerAuthService['loginAttempt']>;
+    try {
+      const started = login.start({ signal: controller.signal });
+      attempt = {
+        id: started.attemptId,
+        controller,
+        authorizeUrl: started.authorizeUrl,
+        expiresAt: started.expiresAt,
+      };
+      this.loginAttempt = attempt;
+      this.loginError = null;
+      void started.result
+        .then(async (pat) => {
+          this.assertActive();
+          await this.saveToken({
+            token: pat.token,
+            ...(pat.expires_at ? { expiresAt: pat.expires_at } : {}),
+          });
+          await this.checkNow();
+        })
+        .catch((error) => {
+          this.loginError = this.loginFailure(error, controller).code;
+        })
+        .finally(() => {
+          this.lifetime.signal.removeEventListener('abort', cancel);
+          if (this.loginAttempt?.id === attempt.id) this.loginAttempt = undefined;
+        });
+    } catch (error) {
+      this.lifetime.signal.removeEventListener('abort', cancel);
+      this.loginAttempt = undefined;
+      throw this.loginFailure(error, controller);
+    }
+    return this.getStatus();
+  }
+
+  /** Cancel only the matching browser attempt. An old page cannot cancel a newer attempt. */
+  @Remote
+  async cancelLogin(input: { attemptId: string }): Promise<MakerAuthStatus> {
+    this.assertActive();
+    if (this.loginAttempt?.id === input?.attemptId) {
+      this.loginAttempt.controller.abort();
+      this.loginError = 'login-cancelled';
+    }
+    return this.getStatus();
+  }
+
+  private loginFailure(error: unknown, controller: AbortController): MakerAuthError {
+    if (error instanceof MakerAuthError) return error;
+    if (controller.signal.aborted || this.disposed) return new MakerAuthError('login-cancelled');
+    const message = error instanceof Error ? error.message : String(error);
+    if (/timed out/i.test(message)) return new MakerAuthError('login-timeout');
+    if (/expired|consumed/i.test(message)) return new MakerAuthError('login-expired');
+    return new MakerAuthError('login-failed');
   }
 
   /** Perform one PAT -> TapTap MAC exchange; no retry, interval or background scheduling. */
@@ -200,8 +283,16 @@ export class MakerAuthService extends TypertRemoteService {
     });
     if (this.disposed) throw new MakerAuthError('service-disposed');
     this.rememberCheck(selected.token, check);
+    const status = this.statusFrom(await this.readSnapshot());
+    if (status.actualStatus === 'valid' && this.options.officialTapAuth) {
+      try {
+        await this.options.officialTapAuth.refresh(selected.token);
+      } catch {
+        throw new MakerAuthError('login-failed');
+      }
+    }
     // Re-read after the request: a replacement during flight must not inherit the old token's result.
-    return this.statusFrom(await this.readSnapshot());
+    return status;
   }
 
   private now(): Date {
@@ -325,7 +416,10 @@ export class MakerAuthService extends TypertRemoteService {
     return {
       configuration: selected ? 'ready' : snapshot.invalidRecord ? 'invalid' : 'missing',
       configured: selected !== undefined,
-      writable: snapshot.credentialWritable && snapshot.bridge !== undefined,
+      writable:
+        snapshot.credentialWritable &&
+        snapshot.bridge !== undefined &&
+        snapshot.source !== 'environment',
       source: snapshot.source,
       ...(selected?.environmentVariable
         ? { environmentVariable: selected.environmentVariable }
@@ -333,6 +427,14 @@ export class MakerAuthService extends TypertRemoteService {
       scheduledExpiresAt,
       lastCheckedAt: check?.checkedAt ?? null,
       actualStatus,
+      login: this.loginAttempt
+        ? {
+            attemptId: this.loginAttempt.id,
+            authorizeUrl: this.loginAttempt.authorizeUrl,
+            expiresAt: this.loginAttempt.expiresAt,
+          }
+        : null,
+      loginError: this.loginError,
       check: check ?? null,
       officialCli: {
         bridgeAvailable: snapshot.bridge !== undefined,

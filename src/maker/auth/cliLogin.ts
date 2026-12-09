@@ -22,6 +22,10 @@ export interface MakerCliLoginOptions {
   openBrowser?: boolean;
   onStatus?: (message: string) => void;
   fetchImpl?: typeof fetch;
+  /** Supply the same one-time code shown by a Host authorization view. */
+  code?: string;
+  /** Cancel the browser wait without turning cancellation into a network retry. */
+  signal?: AbortSignal;
 }
 
 type MakerCliLoginPollResponse = {
@@ -62,7 +66,7 @@ export async function loginWithCliAuthCode(
   options: MakerCliLoginOptions = {}
 ): Promise<MakerCliLoginResult> {
   const env = options.env || getMakerEnvironment();
-  const code = createCliLoginCode();
+  const code = options.code ?? createCliLoginCode();
   const authUrl = getMakerCliLoginUrl(code, env);
   options.onStatus?.(
     `Opening Maker PAT page: ${authUrl}\n请在页面登录并点击“创建 token”，CLI 会继续等待授权结果。`
@@ -96,6 +100,7 @@ async function pollCliLoginResult(
   let lastPollError: unknown;
 
   for (;;) {
+    throwIfAborted(options.signal);
     if (Date.now() >= deadline) {
       const suffix = lastPollError ? ` Last polling error: ${formatError(lastPollError)}` : '';
       throw new Error(
@@ -112,13 +117,15 @@ async function pollCliLoginResult(
           headers: {
             Accept: 'application/json',
           },
+          signal: options.signal,
         },
         Math.min(requestTimeoutMs, Math.max(1, deadline - Date.now())),
         'Maker CLI login poll'
       );
     } catch (error) {
+      throwIfAborted(options.signal);
       lastPollError = error;
-      await delay(Math.min(pollIntervalMs, Math.max(0, deadline - Date.now())));
+      await delay(Math.min(pollIntervalMs, Math.max(0, deadline - Date.now())), options.signal);
       continue;
     }
 
@@ -145,7 +152,7 @@ async function pollCliLoginResult(
       throw new Error(`Maker CLI login ${normalized.status}. Run \`taptap-maker login\` again.`);
     }
 
-    await delay(Math.min(pollIntervalMs, Math.max(0, deadline - Date.now())));
+    await delay(Math.min(pollIntervalMs, Math.max(0, deadline - Date.now())), options.signal);
   }
 }
 
@@ -191,10 +198,25 @@ function openBrowser(url: string): void {
   }
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const finish = () => {
+      signal?.removeEventListener('abort', cancel);
+      resolve();
+    };
+    const cancel = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
+      reject(signal?.reason ?? new Error('Maker CLI login cancelled.'));
+    };
+    const timer = setTimeout(finish, ms);
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener('abort', cancel, { once: true });
   });
+}
+
+function throwIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw signal.reason ?? new Error('Maker CLI login cancelled.');
 }
 
 function formatError(error: unknown): string {

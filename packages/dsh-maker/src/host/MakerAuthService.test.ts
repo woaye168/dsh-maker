@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { Context } from '@deepseek-ai/cordis';
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol';
-const { apply, MAKER_AUTH_CREDENTIAL_KEY, MakerAuthError } = await import('../../dist/host/index.js');
+const { apply, MAKER_AUTH_CREDENTIAL_KEY, MakerAuthError } = await import(
+  '../../dist/host/index.js'
+);
 import type {
   MakerAuthErrorCode,
   MakerAuthService,
@@ -152,6 +154,8 @@ test('registers ctx.makerAuth and returns a safe empty snapshot without checking
       ['getStatus', 'direct'],
       ['saveToken', 'direct'],
       ['clearToken', 'direct'],
+      ['startLogin', 'direct'],
+      ['cancelLogin', 'direct'],
       ['checkNow', 'direct'],
     ]
   );
@@ -163,6 +167,8 @@ test('registers ctx.makerAuth and returns a safe empty snapshot without checking
     scheduledExpiresAt: null,
     lastCheckedAt: null,
     actualStatus: 'unconfigured',
+    login: null,
+    loginError: null,
     check: null,
     officialCli: { bridgeAvailable: true, configured: false, sync: 'empty' },
   });
@@ -395,4 +401,40 @@ test('a malformed DSH record is explicit and never falls through to another iden
   assert.equal(status.officialCli.sync, 'unknown');
   assert(!JSON.stringify(status).includes(TOKEN_A));
   assert(!JSON.stringify(status).includes(TOKEN_B));
+});
+
+test('browser login returns a recoverable attempt and only its matching id can cancel it', async (t) => {
+  let rejectLogin!: (error: Error) => void;
+  const result = new Promise<MakerCliPat>((_resolve, reject) => {
+    rejectLogin = reject;
+  });
+  const { service, bridge } = await setup(t, {
+    officialLogin: {
+      start: ({ signal }) => {
+        signal.addEventListener('abort', () => rejectLogin(new Error('cancelled by user')), {
+          once: true,
+        });
+        return {
+          attemptId: 'test-attempt-id',
+          authorizeUrl: 'https://maker.taptap.cn/pat-tokens?code=test-attempt-id',
+          expiresAt: FUTURE,
+          result,
+        };
+      },
+    },
+  });
+
+  const waiting = await service.startLogin();
+  assert.equal(waiting.login?.attemptId, 'test-attempt-id');
+  assert.equal(waiting.loginError, null);
+  assert.equal(bridge?.pat, null);
+  await service.cancelLogin({ attemptId: 'old-attempt-id' });
+  assert.equal((await service.getStatus()).login?.attemptId, 'test-attempt-id');
+  await service.cancelLogin({ attemptId: 'test-attempt-id' });
+  await result.catch(() => undefined);
+  const settled = await service.getStatus();
+  assert.equal(settled.login, null);
+  assert.equal(settled.loginError, 'login-cancelled');
+  assert.equal(settled.configured, false);
+  assert(!JSON.stringify(settled).includes('Token'));
 });

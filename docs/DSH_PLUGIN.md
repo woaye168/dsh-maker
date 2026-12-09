@@ -89,6 +89,20 @@ DSH 通过 pnpm 从公开 npm registry 安装 `bgd-tap-maker`，不需要 Git、
 > 的用户先运行 `taptap-maker plugin inspect --client dsh --json` 检查，再用
 > `taptap-maker plugin migrate --client dsh --confirm --json` 结构化禁用旧注册，不能手改 YAML。
 
+## 日常开发与发布验收
+
+日常开发保留本地链接包 `@local/dsh-maker`，不必每改一次都走 PR、CI、npm 和 Tag。
+修改源码或构建产物后，优先通过 DSH HMR 验证：本地链接包会在下一次 profile recomposition 中
+替换；Client 重建后也会替换浏览器插件，不要求一律刷新页面或重启 Desktop。只有依赖结构变化、
+HMR 未覆盖、替换失败或页面明确提示时，才重试或重启。
+
+发布版 `bgd-tap-maker` 与本地版可以**双安装、单激活**：任何时刻只启用一个，避免同名 MCP、
+工具和 Skills 冲突。发布验收时停用本地版，安装或更新发布版；发现问题时停用发布版并重新启用
+本地版。通过 Plugin Manager 切换，不需要反复卸载，也不会自动清除 DSH 或 Maker CLI 的 Token。
+
+完整验收使用专用测试项目和独立工作区，不把“插件激活”当成全部 Maker 业务可用。涉及创建应用、
+远端构建、二维码、素材生成或其他远端副作用时仍须用户明确授权，不自动反复调试。
+
 ## 配置覆盖
 
 在 profile 的 `cordis.patch.yml` 给插件行加 `config.mcp` 即可覆盖（不覆盖则用默认值）：
@@ -135,8 +149,8 @@ DSH 通过 pnpm 从公开 npm registry 安装 `bgd-tap-maker`，不需要 Git、
 5. 核对 npm 上的精确版本和 `https://woaye168.github.io/dsh-maker/index.json`，再在干净环境安装。
    Pages/CI 成功不等于安装或业务能力验收通过；用户需主动确认更新，不会静默升级。
 
-- 当前插件版本为 `0.2.1`，仅声明已在 DSH `0.2.2-rc.5` 验证，不绕过其他版本的兼容性检查。
-- 随包 Maker runtime 基于上游 `0.0.42`，版本 `0.0.42-dsh.1`。同步上游、重建和回滚规则见
+- 当前插件版本为 `0.3.0`，仅声明已在 DSH `0.2.2-rc.5` 验证，不绕过其他版本的兼容性检查。
+- 随包 Maker runtime 基于上游 `0.0.42`，版本 `0.0.42-dsh.2`。同步上游、重建和回滚规则见
   [`packages/dsh-maker/vendor/maker/UPSTREAM.md`](../packages/dsh-maker/vendor/maker/UPSTREAM.md)。
 - 保留官方 MIT LICENSE 和上游关联；不要改用上游官方 npm 包名发布。
 - 插件提供中英文展示元数据、图标、README、INSTALL、CHANGELOG 和详情页 Token 设置 UI。

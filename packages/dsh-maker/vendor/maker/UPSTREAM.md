@@ -10,11 +10,13 @@
 | 上游包          | `@taptap/maker@0.0.42`                     |
 | 上游源码        | `taptap/instant-games-open-mcp`            |
 | 上游基线 commit | `f5defacb8a8f4c8df516f1a6e4b29c823a995115` |
-| 本地产物版本    | `0.0.42-dsh.1`                             |
+| 本地产物版本    | `0.0.42-dsh.2`                             |
 | 已验证 DSH      | `0.2.2-rc.5`                               |
 
-`runtime/maker.js` 是自包含的 CLI/MCP bundle。`runtime/storage.js` 只导出上游
-`loadPat`/`savePat`/`clearPat`，供 DSH 鉴权面板复用，不会启动第二个 MCP。
+`runtime/maker.js` 是自包含的 CLI/MCP bundle。`runtime/storage.js` 导出上游
+`loadPat`/`savePat`/`clearPat` 与 TapTap auth 存储，供 DSH 鉴权面板复用，不会启动第二个 MCP。
+`runtime/login.js` 导出官方授权码流程，支持可取消的等待；`runtime/tapAuth.js` 导出 PAT 到
+TapTap MAC 的交换与保存。它们只由 Host 调用，Token 和 MAC 不经过 Remote 返回。
 `docs/` 和 `skills/` 保留对应上游资源，但不会自动挂载为 DSH Agent Skills；DSH 实际挂载的是
 插件顶层的 `skills/`。原始 `bin/taptap-maker` 指向 `runtime/maker.js`。
 
@@ -39,6 +41,10 @@
 4. Runtime-log watcher 失败不覆盖已经成功的远端构建结果。
 5. DSH 渠道过滤远端素材生成工具，并提供代码优先的初始化与 Skills 引导。
 6. DSH 鉴权面板通过独立 `storage.js` 复用官方 PAT 存储，不启动额外 MCP。
+7. 设置页「获取Token」复用官方授权码流程，Host 持有 attempt、授权 URL 和取消状态；
+   `cliLogin.ts` 支持同一 attempt code 和 AbortSignal，`fetchTimeout.ts` 保留调用方取消语义。
+8. 实际鉴权成功后通过 `tapAuth.js` 刷新官方 TapTap auth；清除 Token 时同步清除，避免远端
+   构建使用旧授权或缺失 `tap-auth.json`。
 
 ## 版本规则
 
@@ -83,6 +89,8 @@ $env:MAKER_PACKAGE_VERSION = '<上游版本>-dsh.<序号>'
 node scripts/bundle-maker.js
 Copy-Item dist/maker.js packages/dsh-maker/vendor/maker/runtime/maker.js
 node scripts/bundle-maker-storage.js
+node scripts/bundle-maker-login.js
+node scripts/bundle-maker-tap-auth.js
 Set-Location packages/dsh-maker
 npm test
 ```
