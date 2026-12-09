@@ -1,78 +1,82 @@
 # TapTap Maker DSH 兼容版安装
 
-本页对应 `woaye168/dsh-maker` fork 的 `dev/0.1.2` 分支。
+这是 `woaye168/dsh-maker` fork 的在线安装入口。
 
-- 本地包名：`@local/dsh-maker`
-- 插件版本：`0.2.0`
+- 包名：`@local/dsh-maker`
+- 当前版本：`0.2.0`
 - 随包 Maker runtime：`0.0.42-dsh.1`（基于上游 `0.0.42`）
 - 已验证 DSH：`0.2.2-rc.5`
-- 安装方式：本地源码目录（link）
+- 分发方式：公开 Git 仓库 + GitHub Pages 插件索引
+- 索引地址：<https://woaye168.github.io/dsh-maker/index.json>
 
-这是官方 `@taptap/dsh-maker` 的兼容分支，不是上游 npm 正式版。不要按本页安装 `@taptap/dsh-maker@0.1.1`，也不要将本地包发布为官方包名。
+本插件不是上游 `@taptap/dsh-maker` npm 正式版，也不需要 tarball、npm 发布或自己的服务器。
+仓库和索引均公开，安装者不需要成为 GitHub 协作者，也不需要登录 GitHub。
 
 ## 前置条件
 
-- DSH 当前版本与上面的已验证版本一致。其他版本需先检查 API 并重新验证，不能直接绕过兼容性检查。
-- Node.js >= 22.13、npm、Git。
-- 本机已有 Maker 登录凭据，或在插件详情页配置 Token；鉴权操作不进入聊天或游戏源码。
+- 使用上面列出的已验证 DSH 版本。其他版本需先完成兼容适配，不要绕过版本检查。
+- 本机可访问 GitHub 和 GitHub Pages，并具备 Git、pnpm；插件声明 Node.js `>=22.13`。
+- 本机已有 Maker 登录凭据，或安装后在插件详情页配置 Token。Token 不进入索引、聊天或游戏源码。
 
-## 安装
+## 添加索引并安装
 
-1. 获取源码并进入插件目录：
+1. 在 DSH **Plugins → Experimental plugins** 中开启 **Custom plugin indexes**。
+2. 打开 **Plugins → Discover**，选择 **Add index source**。
+3. 添加以下最终 URL（不要添加带跳转的短地址）：
 
-   ```bash
-   git clone --branch dev/0.1.2 https://github.com/woaye168/dsh-maker.git
-   cd dsh-maker/packages/dsh-maker
-   npm ci --ignore-scripts
-   npm run build
+   ```text
+   https://woaye168.github.io/dsh-maker/index.json
    ```
 
-   锁文件包含 DSH 接口依赖；Maker CLI/MCP 已 vendored 在 `vendor/maker/`。本地链接安装不会自动展开接口依赖，不能省略这一步。
-
-2. 如果以前通过独立 CLI 注册过 L1，先检查并按提示迁移：
+4. 在索引中选择 **TapTap Maker**，确认版本、公开 Git 来源和信任提示后安装。
+5. 如果以前通过独立 CLI 注册过 L1，先检查并按提示迁移，避免与本插件争用 `serverName: taptap-maker`：
 
    ```bash
    npx -y --package @taptap/maker@0.0.42 taptap-maker plugin inspect --client dsh --json
    ```
 
-   仅当状态为 `active` 且用户要求迁移时，执行：
+   仅当状态为 `active` 且需要迁移时执行：
 
    ```bash
    npx -y --package @taptap/maker@0.0.42 taptap-maker plugin migrate --client dsh --confirm --json
    ```
 
-   `ambiguous` 表示存在重复或无法判定的配置，应停止自动迁移。`not_found` 可以继续。
+   `ambiguous` 表示存在重复或无法判定的配置，应停止自动迁移；`not_found` 可以继续。不要手改 YAML。
 
-3. 在 DSH **Plugins > Add plugin** 中选择本目录，或让具有插件管理能力的 Agent 安装此绝对路径。
-   不要手改 profile 的 `package.json`、`cordis.patch.yml` 或 `pnpm-workspace.yaml`。
+> 之前通过本地目录安装的用户：本地链接副本不能由 Discover 直接更新。请先在 **Plugins** 中移除本地副本，再从上述索引安装；卸载不会删除 Maker CLI 保存的登录凭据。
 
 ## 验证
 
-1. 插件页应显示 **TapTap Maker**，状态为启用且无激活错误。
-2. 详情页应出现 Maker Token 鉴权面板；可读取配置状态，并按需手动保存或立即检查。
+1. **Plugins → Installed** 应显示 **TapTap Maker**，状态为启用且无激活错误。
+2. 详情页应出现 Maker Token 鉴权面板，可保存、更换、清除 Token 并检查实际鉴权状态。
 3. 新会话的工具应包含 `mcp__taptap-maker__*`，Skills 应包含 `taptap-maker-dsh`。
-4. 在项目目录调用 `maker_status_lite`，显式传 `target_dir`，检查 `project: bound`。
+4. 在项目目录调用 `maker_status_lite`，显式传 `target_dir`，检查项目绑定状态。
 5. 在会话 shell 检查随包 CLI：
 
    ```powershell
    & $env:DSH_NODE_EXECUTABLE $env:DSH_TAPTAP_MAKER_BIN doctor --target-dir "<项目绝对路径>" --json
    ```
 
-6. 项目初始化和新应用创建均需按 `taptap-maker-dsh` 工作流进行；已绑定目录不要重复初始化。
+## 更新
+
+维护者发布新版后，GitHub Actions 会更新同一个 Pages 索引。打开 **Discover**，刷新索引，
+然后点击 **Update**。DSH 有索引缓存，因此新版可能不会立即出现；它不会后台静默升级插件。
+
+从本地目录、tarball 或其他仓库安装的副本不一定支持直接更新，应移除后改从本索引安装。
 
 ## 卸载与恢复
 
-- 在 DSH **Plugins** 中关闭或移除 `@local/dsh-maker`。关闭只停用插件，不移除 Maker CLI 保存的登录凭据。
-- 正常卸载不会恢复旧 L1 注册。只有用户明确要求恢复 L1 时，才使用 `plugin restore --client dsh --confirm`。
-- 更新本地源码后执行 `npm ci --ignore-scripts`。Skill 文档可由 watcher 刷新；`lib/index.js`、vendored runtime 或依赖更新后，重启 Desktop 再验证版本与工具。不要运行独立 MCP 升级命令覆盖随包 runtime。
+- 在 **Plugins** 中关闭或移除 `@local/dsh-maker`。关闭只停用插件，不移除 Maker CLI 保存的登录凭据。
+- 正常卸载不会恢复旧 L1 注册。只有明确需要恢复 L1 时，才使用 `plugin restore --client dsh --confirm`。
 
 ## 常见问题
 
 | 现象 | 处理 |
 |------|------|
-| `Cannot find module '@taptap/maker'` | 检查 `vendor/maker/runtime/maker.js` 是否完整；本版不再从 npm 解析 Maker runtime |
-| 控制台无法启动 | 核对普通 Node 路径；Desktop 优先使用受管 Node，手动诊断可通过 `mcp.env.TAPTAP_MAKER_NODE_BIN` 指向已存在的绝对路径 |
-| `serverName "taptap-maker" is already in use` | 仍有 L1 或其他同名 MCP 实例；先检查并迁移，不要重复注册 |
-| 插件提示版本不兼容 | 更新插件适配；不要未经确认绕过检查 |
+| 没有 Discover 或 Add index source | 先在 **Plugins → Experimental plugins** 开启 **Custom plugin indexes** |
+| 索引读取失败 | 检查是否能访问最终 HTTPS URL；不要使用需要登录、带凭证或发生跳转的地址 |
+| 没有可安装版本 | 核对 DSH 是否为 `0.2.2-rc.5`；不要未经适配绕过版本限制 |
+| Git 安装失败 | 检查 Git、pnpm 和 GitHub 网络访问；公开仓库不需要协作者权限 |
+| `Cannot find module '@taptap/maker'` | 检查固定 commit 中 `vendor/maker/runtime/maker.js` 是否完整 |
+| `serverName "taptap-maker" is already in use` | 检查并迁移旧 L1 或其他同名 MCP 实例，不要重复注册 |
 | 工具存在但项目为 `unbound` | 在目标工作区按 Skill 初始化，并在工具调用中显式传 `target_dir` |
-| 控制台或预览未运行 | 先读状态；只有用户要求启动时才运行 `console open` 或 `preview start` |

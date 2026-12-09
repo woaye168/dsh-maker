@@ -54,27 +54,23 @@ npx -y --package @taptap/maker@<maker-version> taptap-maker plugin migrate --cli
 
 ## 安装
 
-前置：已安装兼容版本的 DSH 与 pnpm。本目录是官方 `@taptap/dsh-maker` 的本地兼容 fork，使用独立包名 `@local/dsh-maker`，不会覆盖上游发布渠道。
+前置：使用已验证的 DSH `0.2.2-rc.5`，本机可访问 GitHub/GitHub Pages 并具备 Git、pnpm。
+本目录是官方 `@taptap/dsh-maker` 的本地兼容 fork，使用独立包名 `@local/dsh-maker`，不会覆盖上游发布渠道。
 
-通过 DSH 的 **Plugins > Add plugin** 选择本目录，或在本目录向安装 Agent 提供其绝对路径。不要把本包发布到上游官方包名。
+普通用户通过公开 GitHub Pages 索引在线安装，不需要克隆源码、安装开发依赖或成为仓库协作者：
 
-本地链接安装不会展开该目录的 npm 依赖，因此添加前必须先生成锁文件并安装一次依赖：
+1. 在 **Plugins → Experimental plugins** 开启 **Custom plugin indexes**。
+2. 在 **Plugins → Discover → Add index source** 添加
+   `https://woaye168.github.io/dsh-maker/index.json`。
+3. 选择 **TapTap Maker**，核对固定 Git commit 和版本后安装。
 
-```bash
-npm install --ignore-scripts
-# 已提交锁文件的后续安装可使用 npm ci --ignore-scripts
-npm run build
-```
+完整安装、旧 L1 迁移、本地链接副本切换和验证步骤见 [INSTALL.md](INSTALL.md)。
+安装后在 **Plugins** 页面确认 `@local/dsh-maker` 已启用且无激活错误，并在新会话检查
+`mcp__taptap-maker__*` 工具和 Maker Skills。
 
-- 依赖只安装在本插件目录，不修改 DSH profile 的 `package.json` 或 `pnpm-workspace.yaml`。
-
-```text
-packages/dsh-maker/
-```
-
-DSH 会重载配置 patch。验证请在 **Plugins** 页面确认 `@local/dsh-maker` 已启用且无激活错误，并检查当前会话的 `mcp__taptap-maker__*` 工具和 Maker Skills。当前 Desktop 安装不能用 `web` profile 的命令来验证。
-
-源码中的 Skill 文档可由 watcher 刷新；`lib/index.js`、MCP runtime 或依赖发生变化后，需要重启 Desktop，再验证实际版本和工具。
+维护者修改源码后仍在插件目录运行 `npm ci --ignore-scripts` 与 `npm test`；测试会先构建
+Host/Client。`client.js` 和 `dist/host/index.js` 必须随发布 commit 提交，因为 Discover 直接从
+固定 Git commit 安装，不在用户机器上执行插件构建。
 
 ## 做了什么
 
@@ -175,5 +171,8 @@ dsh plugin --profile <profile> remove @local/dsh-maker
 
 ## 分发
 
-- 本 fork 通过本地目录分发；安装后如需升级，先更新源码并执行 `npm ci --ignore-scripts`，再让 DSH 重新加载插件。不要发布为上游官方包名。源码和问题反馈入口由 `package.json` 提供。
-- 上游发布 workflow 不属于当前本地 fork 的交付能力。
+- 本 fork 通过公开 Git 仓库和 GitHub Pages 索引分发，不发布 npm 包或 tarball，也不要发布为上游官方包名。
+- 维护者升级 `packages/dsh-maker/package.json` 版本，提交并推送后创建同名 `dsh-maker-v<version>` Tag。
+  `.github/workflows/publish-dsh-maker-plugin.yml` 会运行测试、生成并校验索引，再部署到 Pages。
+- 每次索引只发布当前 Tag 对应的版本与固定 commit；用户在 **Discover** 刷新后点击 **Update**，
+  不会后台静默升级。源码和问题反馈入口由 `package.json` 提供。

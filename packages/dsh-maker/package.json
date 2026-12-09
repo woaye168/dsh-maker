@@ -67,6 +67,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:market": "node scripts/build-market-index.mjs",
     "test": "npm run build && node --test src/host/*.test.ts src/client/*.test.js test/*.test.js"
   },
   "dependencies": {
@@ -78,6 +79,7 @@
     "zod": "4.6.6"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-plugin-market-index": "0.2.2-rc.5",
     "esbuild": "0.27.0"
   },
   "repository": {
