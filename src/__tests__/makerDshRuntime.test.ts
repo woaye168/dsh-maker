@@ -47,7 +47,7 @@ describe('bgd-tap-maker runtime', () => {
     );
     writeFileSync(
       join(authPackageDir, 'dist', 'host', 'index.js'),
-      'export async function apply(ctx) { ctx.authApplied = true; }',
+      'export async function apply(ctx) { ctx.authApplied = true; }\nexport function createOfficialTapAuth() { return { async refresh() {}, async clear() {} }; }',
       'utf8'
     );
 
