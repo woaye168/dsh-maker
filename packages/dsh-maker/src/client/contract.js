@@ -22,6 +22,8 @@ export const MAX_TOKEN_LENGTH = 16_384;
 
 export const MAKER_AUTH_METHODS = Object.freeze([
   'getStatus',
+  'startLogin',
+  'cancelLogin',
   'saveToken',
   'clearToken',
   'checkNow',
@@ -38,15 +40,25 @@ const ACTUAL_STATUSES = new Set([
   'service-error',
   'protocol-error',
 ]);
-const CHECK_STATUSES = new Set([...ACTUAL_STATUSES].filter((status) => (
-  status !== 'unknown' && status !== 'unconfigured'
-)));
+const CHECK_STATUSES = new Set(
+  [...ACTUAL_STATUSES].filter((status) => status !== 'unknown' && status !== 'unconfigured')
+);
 const SOURCES = new Set(['environment', 'dsh-record', 'maker-cli', 'none']);
 const CONFIGURATIONS = new Set(['ready', 'missing', 'invalid']);
 const CHECK_CODES = new Set([
-  'valid', 'local-expiry', 'remote-expired', 'http-400', 'http-401', 'http-403',
-  'blacklisted', 'timeout', 'network', 'rate-limited', 'http-5xx',
-  'invalid-response', 'http-error',
+  'valid',
+  'local-expiry',
+  'remote-expired',
+  'http-400',
+  'http-401',
+  'http-403',
+  'blacklisted',
+  'timeout',
+  'network',
+  'rate-limited',
+  'http-5xx',
+  'invalid-response',
+  'http-error',
 ]);
 
 function objectValue(value) {
@@ -90,14 +102,25 @@ export const TYPERT_REMOTE = Object.freeze({
   package: PACKAGE_NAME,
   descriptors: [
     descriptor('getStatus'),
-    descriptor('saveToken', [jsonParameter('saveToken', 'input', (value) => {
-      if (!objectValue(value) || typeof value.token !== 'string') {
-        throw new MakerAuthClientError('invalid_token');
-      }
-      const result = validateTokenDraft(value.token);
-      if (!result.ok) throw new MakerAuthClientError('invalid_token');
-      return { token: result.value };
-    })]),
+    descriptor('startLogin'),
+    descriptor('cancelLogin', [
+      jsonParameter('cancelLogin', 'input', (value) => {
+        if (!objectValue(value) || typeof value.attemptId !== 'string' || !value.attemptId) {
+          throw new MakerAuthClientError('invalid_response');
+        }
+        return { attemptId: value.attemptId };
+      }),
+    ]),
+    descriptor('saveToken', [
+      jsonParameter('saveToken', 'input', (value) => {
+        if (!objectValue(value) || typeof value.token !== 'string') {
+          throw new MakerAuthClientError('invalid_token');
+        }
+        const result = validateTokenDraft(value.token);
+        if (!result.ok) throw new MakerAuthClientError('invalid_token');
+        return { token: result.value };
+      }),
+    ]),
     descriptor('clearToken'),
     descriptor('checkNow'),
   ],
@@ -114,22 +137,32 @@ export class MakerAuthClientError extends Error {
 
 export function canonicalErrorCode(error) {
   if (error instanceof MakerAuthClientError) return error.code;
-  const raw = typeof error === 'string'
-    ? error
-    : objectValue(error) && typeof error.code === 'string'
-      ? error.code
-      : '';
+  const raw =
+    typeof error === 'string'
+      ? error
+      : objectValue(error) && typeof error.code === 'string'
+        ? error.code
+        : '';
   const code = raw.toLowerCase();
+  if (/login-timeout/.test(code)) return 'login_timeout';
+  if (/login-failed/.test(code)) return 'login_failed';
+  if (/login-cancelled/.test(code)) return 'login_cancelled';
+  if (/login-in-progress/.test(code)) return 'login_in_progress';
+  if (/login-unavailable/.test(code)) return 'login_unavailable';
+  if (/login-expired/.test(code)) return 'login_expired';
   if (/storage-bridge-unavailable/.test(code)) return 'storage_bridge_unavailable';
-  if (/store.*(?:read|write|delete)|storage.*(?:read|write|delete)/.test(code)) return 'storage_failed';
+  if (/store.*(?:read|write|delete)|storage.*(?:read|write|delete)/.test(code))
+    return 'storage_failed';
   if (/service-disposed/.test(code)) return 'connection_failed';
   if (/read.?only|config_readonly/.test(code)) return 'read_only';
   if (/not.?configured|unconfigured|missing/.test(code)) return 'not_configured';
   if (/expired/.test(code)) return 'token_expired';
   if (/invalid.?token|token.?invalid/.test(code)) return 'invalid_token';
-  if (/http-401|http-403|unauthorized|forbidden|blacklisted|permission/.test(code)) return 'forbidden';
+  if (/http-401|http-403|unauthorized|forbidden|blacklisted|permission/.test(code))
+    return 'forbidden';
   if (/invalid.?response|protocol/.test(code)) return 'invalid_response';
-  if (/timeout|network|offline|connection|carrier|gateway\/internal/.test(code)) return 'connection_failed';
+  if (/timeout|network|offline|connection|carrier|gateway\/internal/.test(code))
+    return 'connection_failed';
   return 'remote_error';
 }
 
@@ -148,13 +181,15 @@ function checkCode(value) {
 
 /** Project Host data to a small safe view and drop every undeclared field. */
 export function normalizeMakerAuthStatus(raw) {
-  if (!objectValue(raw)
-    || !CONFIGURATIONS.has(raw.configuration)
-    || typeof raw.configured !== 'boolean'
-    || typeof raw.writable !== 'boolean'
-    || !objectValue(raw.officialCli)
-    || typeof raw.officialCli.bridgeAvailable !== 'boolean'
-    || !ACTUAL_STATUSES.has(raw.actualStatus)) {
+  if (
+    !objectValue(raw) ||
+    !CONFIGURATIONS.has(raw.configuration) ||
+    typeof raw.configured !== 'boolean' ||
+    typeof raw.writable !== 'boolean' ||
+    !objectValue(raw.officialCli) ||
+    typeof raw.officialCli.bridgeAvailable !== 'boolean' ||
+    !ACTUAL_STATUSES.has(raw.actualStatus)
+  ) {
     throw new MakerAuthClientError('invalid_response');
   }
   let check = null;
@@ -174,20 +209,41 @@ export function normalizeMakerAuthStatus(raw) {
     writable: raw.writable,
     bridgeAvailable: raw.officialCli.bridgeAvailable,
     source: SOURCES.has(raw.source) ? raw.source : 'none',
-    environmentVariable: raw.environmentVariable === 'MAKER_PAT' || raw.environmentVariable === 'PAT'
-      ? raw.environmentVariable
-      : null,
+    environmentVariable:
+      raw.environmentVariable === 'MAKER_PAT' || raw.environmentVariable === 'PAT'
+        ? raw.environmentVariable
+        : null,
     scheduledExpiresAt: timestamp(raw.scheduledExpiresAt),
     lastCheckedAt: timestamp(raw.lastCheckedAt),
     actualStatus: raw.actualStatus,
+    login: normalizeLogin(raw.login),
+    loginError: typeof raw.loginError === 'string' ? raw.loginError : null,
     check,
   };
 }
 
+function normalizeLogin(value) {
+  if (value === null || value === undefined) return null;
+  if (
+    !objectValue(value) ||
+    typeof value.attemptId !== 'string' ||
+    !value.attemptId ||
+    typeof value.authorizeUrl !== 'string' ||
+    !/^https:\/\//u.test(value.authorizeUrl)
+  ) {
+    throw new MakerAuthClientError('invalid_response');
+  }
+  return {
+    attemptId: value.attemptId,
+    authorizeUrl: value.authorizeUrl,
+    expiresAt: timestamp(value.expiresAt),
+  };
+}
+
 export function hasMakerAuthContract(value) {
-  return objectValue(value) && MAKER_AUTH_METHODS.every((method) => (
-    typeof value[method] === 'function'
-  ));
+  return (
+    objectValue(value) && MAKER_AUTH_METHODS.every((method) => typeof value[method] === 'function')
+  );
 }
 
 /**
@@ -225,7 +281,7 @@ export function createMakerAuthApiProvider(ctx) {
         () => {
           pending = undefined;
           return null;
-        },
+        }
       );
     }
     return pending;

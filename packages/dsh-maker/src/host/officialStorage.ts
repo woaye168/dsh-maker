@@ -1,8 +1,4 @@
-import {
-  clearPat,
-  loadPat,
-  savePat,
-} from '../../vendor/maker/runtime/storage.js';
+import { clearPat, loadPat, savePat } from '../../vendor/maker/runtime/storage.js';
 
 /**
  * Use the actual upstream storage API. Keeping this adapter separate ensures

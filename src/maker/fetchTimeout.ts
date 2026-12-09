@@ -17,10 +17,14 @@ export async function fetchWithTimeout(
     controller.abort();
   }, timeoutMs);
 
+  const signal = init.signal
+    ? AbortSignal.any([controller.signal, init.signal])
+    : controller.signal;
+
   try {
     return await fetchImpl(url, {
       ...init,
-      signal: controller.signal,
+      signal,
     });
   } catch (error) {
     if (controller.signal.aborted) {

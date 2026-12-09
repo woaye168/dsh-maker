@@ -1,6 +1,6 @@
 {
   "name": "bgd-tap-maker",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "type": "module",
   "description": "DeepSeek Harness plugin: registers the TapTap Maker MCP server and installs Maker workflow + feature skills.",
   "main": "lib/index.js",

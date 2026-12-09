@@ -50,6 +50,27 @@ export interface MakerOfficialStorageBridge {
   clearPat(): Promise<void>;
 }
 
+/** Host-only official browser authorization flow. The result never crosses the Remote boundary. */
+export interface MakerOfficialLoginBridge {
+  start(options: { signal: AbortSignal }): {
+    attemptId: string;
+    authorizeUrl: string;
+    expiresAt: string;
+    result: Promise<MakerCliPat>;
+  };
+}
+
+export interface MakerOfficialTapAuthBridge {
+  refresh(token: string): Promise<void>;
+  clear(): Promise<void>;
+}
+
+export interface MakerLoginView {
+  readonly attemptId: string;
+  readonly authorizeUrl: string;
+  readonly expiresAt: string;
+}
+
 export type MakerAuthSource = 'environment' | 'dsh-record' | 'maker-cli' | 'none';
 export type MakerAuthConfiguration = 'ready' | 'missing' | 'invalid';
 export type MakerAuthActualStatus =
@@ -105,6 +126,10 @@ export interface MakerAuthStatus {
   readonly scheduledExpiresAt: string | null;
   readonly lastCheckedAt: string | null;
   readonly actualStatus: MakerAuthActualStatus;
+  /** Host-owned browser wait, so a reopened page can recover or cancel the same attempt. */
+  readonly login: MakerLoginView | null;
+  /** A fixed safe failure code from the latest completed attempt. */
+  readonly loginError: MakerAuthErrorCode | null;
   readonly check: MakerAuthCheck | null;
   readonly officialCli: {
     readonly bridgeAvailable: boolean;
@@ -122,6 +147,10 @@ export interface MakerSaveTokenInput {
 export interface MakerAuthServiceOptions {
   /** Required for saveToken and clearToken; read-only status/checks work without it. */
   readonly officialStorage?: MakerOfficialStorageBridge;
+  /** Official browser authorization flow, opened on the Host and cancelled by the UI when requested. */
+  readonly officialLogin?: MakerOfficialLoginBridge;
+  /** Production-only official TapTap auth refresh; tests may omit it to keep checks offline. */
+  readonly officialTapAuth?: MakerOfficialTapAuthBridge;
   readonly environment?: 'production' | 'rnd';
   /** Trusted Host deployment override. UI callers cannot change it. */
   readonly tapTokenUrl?: string;
@@ -143,6 +172,12 @@ export type MakerAuthErrorCode =
   | 'credential-store-read-failed'
   | 'credential-store-write-failed'
   | 'credential-store-delete-failed'
+  | 'login-unavailable'
+  | 'login-in-progress'
+  | 'login-cancelled'
+  | 'login-timeout'
+  | 'login-expired'
+  | 'login-failed'
   | 'service-disposed';
 
 const ERROR_MESSAGES: Readonly<Record<MakerAuthErrorCode, string>> = {
@@ -154,6 +189,12 @@ const ERROR_MESSAGES: Readonly<Record<MakerAuthErrorCode, string>> = {
   'credential-store-read-failed': 'The DSH credential record could not be read.',
   'credential-store-write-failed': 'The DSH credential record could not be saved.',
   'credential-store-delete-failed': 'The DSH credential record could not be removed.',
+  'login-unavailable': 'Official Maker browser authorization is unavailable.',
+  'login-in-progress': 'Maker browser authorization is already waiting for the user.',
+  'login-cancelled': 'Maker browser authorization was cancelled.',
+  'login-timeout': 'Maker browser authorization timed out.',
+  'login-expired': 'Maker browser authorization expired or was already consumed.',
+  'login-failed': 'Maker browser authorization could not be completed.',
   'service-disposed': 'The Maker authentication service is no longer active.',
 };
 

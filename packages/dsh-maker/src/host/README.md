@@ -10,9 +10,11 @@
 - Typert namespace：`makerAuth`；服务实例同时提供 `typertRemote` binding。
 - Remote 方法：
   - `getStatus(): Promise<MakerAuthStatus>`
+  - `startLogin(): Promise<MakerAuthStatus>`：立即返回 Host 持有的网页授权 attempt；
+  - `cancelLogin(input: { attemptId: string }): Promise<MakerAuthStatus>`：只取消匹配的 attempt；
   - `saveToken(input: { token: string; expiresAt?: string }): Promise<MakerAuthStatus>`
   - `clearToken(): Promise<MakerAuthStatus>`
-  - `checkNow(): Promise<MakerAuthStatus>`
+  - `checkNow(): Promise<MakerAuthStatus>`：检查 PAT，成功后刷新官方 TapTap auth。
 - Client 在 `src/client/contract.js` 中以 package `bgd-tap-maker`、namespace `makerAuth`
   挂载同一组严格 Typert descriptors，并通过 `remote.makerAuth` 调用。
 

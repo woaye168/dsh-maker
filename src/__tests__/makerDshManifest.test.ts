@@ -21,7 +21,7 @@ describe('bgd-tap-maker manifest and release contract', () => {
   it('declares the public npm DSH bundle shape', () => {
     const manifest = readJson('packages/dsh-maker/package.json');
     expect(manifest.name).toBe('bgd-tap-maker');
-    expect(manifest.version).toBe('0.2.1');
+    expect(manifest.version).toBe('0.3.0');
     expect(manifest.type).toBe('module');
     expect(manifest.main).toBe('lib/index.js');
     expect(manifest.dsh.bundle.patch).toBe('./cordis.patch.yml');
@@ -41,7 +41,7 @@ describe('bgd-tap-maker manifest and release contract', () => {
     const runtime = readJson('packages/dsh-maker/vendor/maker/package.json');
     const source = readText('packages/dsh-maker/lib/index.js');
     expect(manifest.dependencies['@taptap/maker']).toBeUndefined();
-    expect(runtime.version).toBe('0.0.42-dsh.1');
+    expect(runtime.version).toBe('0.0.42-dsh.2');
     expect(source).toContain("path.join(PACKAGE_ROOT, 'vendor', 'maker', 'runtime', 'maker.js')");
   });
 
@@ -111,7 +111,7 @@ describe('bgd-tap-maker manifest and release contract', () => {
     const changelog = readText('packages/dsh-maker/CHANGELOG.md');
     const upstream = readText('packages/dsh-maker/vendor/maker/UPSTREAM.md');
     const agents = readText('AGENTS.md');
-    expect(changelog).toContain('## 0.2.1');
+    expect(changelog).toContain('## 0.3.0');
     expect(upstream).toContain('上游同步流程');
     expect(upstream).toContain('不要用 `npm install @taptap/maker`');
     expect(agents).toContain('### DSH Maker fork 维护边界');

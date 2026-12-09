@@ -25,6 +25,8 @@ const MAX_TOKEN_LENGTH = 16_384;
 
 const MAKER_AUTH_METHODS = Object.freeze([
   'getStatus',
+  'startLogin',
+  'cancelLogin',
   'saveToken',
   'clearToken',
   'checkNow',
@@ -41,15 +43,25 @@ const ACTUAL_STATUSES = new Set([
   'service-error',
   'protocol-error',
 ]);
-const CHECK_STATUSES = new Set([...ACTUAL_STATUSES].filter((status) => (
-  status !== 'unknown' && status !== 'unconfigured'
-)));
+const CHECK_STATUSES = new Set(
+  [...ACTUAL_STATUSES].filter((status) => status !== 'unknown' && status !== 'unconfigured')
+);
 const SOURCES = new Set(['environment', 'dsh-record', 'maker-cli', 'none']);
 const CONFIGURATIONS = new Set(['ready', 'missing', 'invalid']);
 const CHECK_CODES = new Set([
-  'valid', 'local-expiry', 'remote-expired', 'http-400', 'http-401', 'http-403',
-  'blacklisted', 'timeout', 'network', 'rate-limited', 'http-5xx',
-  'invalid-response', 'http-error',
+  'valid',
+  'local-expiry',
+  'remote-expired',
+  'http-400',
+  'http-401',
+  'http-403',
+  'blacklisted',
+  'timeout',
+  'network',
+  'rate-limited',
+  'http-5xx',
+  'invalid-response',
+  'http-error',
 ]);
 
 function objectValue(value) {
@@ -93,14 +105,25 @@ const TYPERT_REMOTE = Object.freeze({
   package: PACKAGE_NAME,
   descriptors: [
     descriptor('getStatus'),
-    descriptor('saveToken', [jsonParameter('saveToken', 'input', (value) => {
-      if (!objectValue(value) || typeof value.token !== 'string') {
-        throw new MakerAuthClientError('invalid_token');
-      }
-      const result = validateTokenDraft(value.token);
-      if (!result.ok) throw new MakerAuthClientError('invalid_token');
-      return { token: result.value };
-    })]),
+    descriptor('startLogin'),
+    descriptor('cancelLogin', [
+      jsonParameter('cancelLogin', 'input', (value) => {
+        if (!objectValue(value) || typeof value.attemptId !== 'string' || !value.attemptId) {
+          throw new MakerAuthClientError('invalid_response');
+        }
+        return { attemptId: value.attemptId };
+      }),
+    ]),
+    descriptor('saveToken', [
+      jsonParameter('saveToken', 'input', (value) => {
+        if (!objectValue(value) || typeof value.token !== 'string') {
+          throw new MakerAuthClientError('invalid_token');
+        }
+        const result = validateTokenDraft(value.token);
+        if (!result.ok) throw new MakerAuthClientError('invalid_token');
+        return { token: result.value };
+      }),
+    ]),
     descriptor('clearToken'),
     descriptor('checkNow'),
   ],
@@ -117,22 +140,32 @@ class MakerAuthClientError extends Error {
 
 function canonicalErrorCode(error) {
   if (error instanceof MakerAuthClientError) return error.code;
-  const raw = typeof error === 'string'
-    ? error
-    : objectValue(error) && typeof error.code === 'string'
-      ? error.code
-      : '';
+  const raw =
+    typeof error === 'string'
+      ? error
+      : objectValue(error) && typeof error.code === 'string'
+        ? error.code
+        : '';
   const code = raw.toLowerCase();
+  if (/login-timeout/.test(code)) return 'login_timeout';
+  if (/login-failed/.test(code)) return 'login_failed';
+  if (/login-cancelled/.test(code)) return 'login_cancelled';
+  if (/login-in-progress/.test(code)) return 'login_in_progress';
+  if (/login-unavailable/.test(code)) return 'login_unavailable';
+  if (/login-expired/.test(code)) return 'login_expired';
   if (/storage-bridge-unavailable/.test(code)) return 'storage_bridge_unavailable';
-  if (/store.*(?:read|write|delete)|storage.*(?:read|write|delete)/.test(code)) return 'storage_failed';
+  if (/store.*(?:read|write|delete)|storage.*(?:read|write|delete)/.test(code))
+    return 'storage_failed';
   if (/service-disposed/.test(code)) return 'connection_failed';
   if (/read.?only|config_readonly/.test(code)) return 'read_only';
   if (/not.?configured|unconfigured|missing/.test(code)) return 'not_configured';
   if (/expired/.test(code)) return 'token_expired';
   if (/invalid.?token|token.?invalid/.test(code)) return 'invalid_token';
-  if (/http-401|http-403|unauthorized|forbidden|blacklisted|permission/.test(code)) return 'forbidden';
+  if (/http-401|http-403|unauthorized|forbidden|blacklisted|permission/.test(code))
+    return 'forbidden';
   if (/invalid.?response|protocol/.test(code)) return 'invalid_response';
-  if (/timeout|network|offline|connection|carrier|gateway\/internal/.test(code)) return 'connection_failed';
+  if (/timeout|network|offline|connection|carrier|gateway\/internal/.test(code))
+    return 'connection_failed';
   return 'remote_error';
 }
 
@@ -151,13 +184,15 @@ function checkCode(value) {
 
 /** Project Host data to a small safe view and drop every undeclared field. */
 function normalizeMakerAuthStatus(raw) {
-  if (!objectValue(raw)
-    || !CONFIGURATIONS.has(raw.configuration)
-    || typeof raw.configured !== 'boolean'
-    || typeof raw.writable !== 'boolean'
-    || !objectValue(raw.officialCli)
-    || typeof raw.officialCli.bridgeAvailable !== 'boolean'
-    || !ACTUAL_STATUSES.has(raw.actualStatus)) {
+  if (
+    !objectValue(raw) ||
+    !CONFIGURATIONS.has(raw.configuration) ||
+    typeof raw.configured !== 'boolean' ||
+    typeof raw.writable !== 'boolean' ||
+    !objectValue(raw.officialCli) ||
+    typeof raw.officialCli.bridgeAvailable !== 'boolean' ||
+    !ACTUAL_STATUSES.has(raw.actualStatus)
+  ) {
     throw new MakerAuthClientError('invalid_response');
   }
   let check = null;
@@ -177,20 +212,41 @@ function normalizeMakerAuthStatus(raw) {
     writable: raw.writable,
     bridgeAvailable: raw.officialCli.bridgeAvailable,
     source: SOURCES.has(raw.source) ? raw.source : 'none',
-    environmentVariable: raw.environmentVariable === 'MAKER_PAT' || raw.environmentVariable === 'PAT'
-      ? raw.environmentVariable
-      : null,
+    environmentVariable:
+      raw.environmentVariable === 'MAKER_PAT' || raw.environmentVariable === 'PAT'
+        ? raw.environmentVariable
+        : null,
     scheduledExpiresAt: timestamp(raw.scheduledExpiresAt),
     lastCheckedAt: timestamp(raw.lastCheckedAt),
     actualStatus: raw.actualStatus,
+    login: normalizeLogin(raw.login),
+    loginError: typeof raw.loginError === 'string' ? raw.loginError : null,
     check,
   };
 }
 
+function normalizeLogin(value) {
+  if (value === null || value === undefined) return null;
+  if (
+    !objectValue(value) ||
+    typeof value.attemptId !== 'string' ||
+    !value.attemptId ||
+    typeof value.authorizeUrl !== 'string' ||
+    !/^https:\/\//u.test(value.authorizeUrl)
+  ) {
+    throw new MakerAuthClientError('invalid_response');
+  }
+  return {
+    attemptId: value.attemptId,
+    authorizeUrl: value.authorizeUrl,
+    expiresAt: timestamp(value.expiresAt),
+  };
+}
+
 function hasMakerAuthContract(value) {
-  return objectValue(value) && MAKER_AUTH_METHODS.every((method) => (
-    typeof value[method] === 'function'
-  ));
+  return (
+    objectValue(value) && MAKER_AUTH_METHODS.every((method) => typeof value[method] === 'function')
+  );
 }
 
 /**
@@ -228,7 +284,7 @@ function createMakerAuthApiProvider(ctx) {
         () => {
           pending = undefined;
           return null;
-        },
+        }
       );
     }
     return pending;
@@ -299,8 +355,22 @@ function formatDateTime(value, locale = 'zh-CN') {
 const LOCALE_NAMESPACE = 'plugins.makerAuth';
 
 const zh = {
-  title: 'Maker Token 鉴权',
-  subtitle: 'Token 仅提交给本机 Host 保存。此面板不会读取、回填或显示已保存的 Token。',
+  title: '连接 TapTap 账号',
+  subtitle:
+    '点击「获取Token」，在打开的网页中登录并创建 Token。授权信息只保存在本机，不会显示完整 Token，也不会放进游戏源码。',
+  getToken: '获取Token',
+  getNewToken: '重新获取Token',
+  loginWaiting: '等待网页授权…',
+  loginCancel: '取消等待',
+  openAuthorizationPage: '打开授权页',
+  loginSuccess: '账号已连接，可以继续创建或打开游戏项目。',
+  loginCancelled: '已取消本次获取，原有登录信息未改变。',
+  loginExpired: '本次授权已过期或被使用，请重新获取Token。',
+  loginTimeout: '等待授权超时，请重新获取Token。',
+  loginUnavailable: '当前无法启动官方授权，请检查插件状态后重试。',
+  loginFailed: '未能完成授权，请重试。手动输入仍然可用。',
+  loginInProgress: '已有一个授权流程在等待网页操作。',
+  manualTokenTitle: '手动填写 Token（可选）',
   configured: '配置状态',
   configuredYes: '已配置',
   configuredNo: '未配置',
@@ -348,7 +418,8 @@ const zh = {
   tokenTooLong: 'Token 长度不能超过 16384 个字符。',
   readOnly: '当前鉴权配置为只读，保存和清除不可用。',
   bridgeUnavailableHint: '官方 CLI 存储桥不可用；保存和清除已禁用，状态读取与检查仍可使用。',
-  storageBridgeUnavailable: '官方 CLI 存储桥不可用；为避免只写入 DSH 而造成状态不一致，本次操作未执行。',
+  storageBridgeUnavailable:
+    '官方 CLI 存储桥不可用；为避免只写入 DSH 而造成状态不一致，本次操作未执行。',
   storageFailed: '本机鉴权存储操作失败，请重试。',
   notConfigured: '当前未配置 Token。',
   invalidToken: 'Token 格式无效或未被接受。',
@@ -373,8 +444,22 @@ const zh = {
 };
 
 const en = {
-  title: 'Maker Token authentication',
-  subtitle: 'Tokens are submitted only to the local Host. This panel never reads, backfills, or displays a saved Token.',
+  title: 'Connect your TapTap account',
+  subtitle:
+    'Select “Get Token”, then sign in and create a Token on the official page. Credentials stay on this device; the full Token is never shown or added to your game source.',
+  getToken: 'Get Token',
+  getNewToken: 'Get a new Token',
+  loginWaiting: 'Waiting for browser authorization…',
+  loginCancel: 'Cancel waiting',
+  openAuthorizationPage: 'Open authorization page',
+  loginSuccess: 'Account connected. You can now create or open a game project.',
+  loginCancelled: 'Authorization cancelled. Existing credentials were not changed.',
+  loginExpired: 'This authorization expired or was already used. Get a new Token.',
+  loginTimeout: 'Authorization timed out. Get a new Token.',
+  loginUnavailable: 'Official authorization is unavailable. Check the plugin status and retry.',
+  loginFailed: 'Authorization could not be completed. Retry or enter a Token manually.',
+  loginInProgress: 'An authorization is already waiting for browser action.',
+  manualTokenTitle: 'Enter a Token manually (optional)',
   configured: 'Configuration',
   configuredYes: 'Configured',
   configuredNo: 'Not configured',
@@ -401,7 +486,8 @@ const en = {
   statusChecking: 'Checking…',
   checkCode: 'Check code: {code}',
   tokenLabel: 'Maker Token',
-  tokenHelp: 'The input is used only for this save. It clears immediately after a save or replacement.',
+  tokenHelp:
+    'The input is used only for this save. It clears immediately after a save or replacement.',
   tokenPlaceholder: 'Enter a Maker Token',
   replacePlaceholder: 'Enter a new Token to replace it; the saved Token is never backfilled',
   showToken: 'Show Token',
@@ -416,13 +502,16 @@ const en = {
   checking: 'Checking…',
   loading: 'Reading authentication status…',
   retry: 'Retry connection',
-  backendUnavailable: 'No callable Host authentication API was found. Register makerAuth on the Host, then retry.',
+  backendUnavailable:
+    'No callable Host authentication API was found. Register makerAuth on the Host, then retry.',
   loadError: 'Could not read authentication status. Actions are paused.',
   tokenRequired: 'Enter a Token.',
   tokenTooLong: 'The Token must be at most 16384 characters.',
   readOnly: 'Authentication is read-only. Save and clear are unavailable.',
-  bridgeUnavailableHint: 'The official CLI storage bridge is unavailable. Save and clear are disabled; status reads and checks still work.',
-  storageBridgeUnavailable: 'The official CLI storage bridge is unavailable. Nothing was written only to DSH and misreported as synchronized.',
+  bridgeUnavailableHint:
+    'The official CLI storage bridge is unavailable. Save and clear are disabled; status reads and checks still work.',
+  storageBridgeUnavailable:
+    'The official CLI storage bridge is unavailable. Nothing was written only to DSH and misreported as synchronized.',
   storageFailed: 'The local authentication storage operation failed. Retry.',
   notConfigured: 'No Token is configured.',
   invalidToken: 'The Token format is invalid or was not accepted.',
@@ -466,6 +555,12 @@ const SOURCE_LABELS = {
 };
 
 const ERROR_LABELS = {
+  login_cancelled: 'loginCancelled',
+  login_timeout: 'loginTimeout',
+  login_failed: 'loginFailed',
+  login_in_progress: 'loginInProgress',
+  login_unavailable: 'loginUnavailable',
+  login_expired: 'loginExpired',
   backend_unavailable: 'backendUnavailable',
   storage_bridge_unavailable: 'storageBridgeUnavailable',
   storage_failed: 'storageFailed',
@@ -492,7 +587,8 @@ function statusTone(status, busy) {
   if (busy === 'check') return 'ongoing';
   if (status?.actualStatus === 'valid') return 'success';
   if (['expired', 'invalid', 'forbidden'].includes(status?.actualStatus)) return 'error';
-  if (['network-error', 'service-error', 'protocol-error'].includes(status?.actualStatus)) return 'warn';
+  if (['network-error', 'service-error', 'protocol-error'].includes(status?.actualStatus))
+    return 'warn';
   return 'muted';
 }
 
@@ -501,24 +597,47 @@ function createMakerTokenPanelView(React) {
   const h = React.createElement;
 
   function actionButton({ kind, className = '', type = 'button', ...props }, label) {
-    return h('button', {
-      ...props,
-      type,
-      className: `dsh-maker-auth-button${kind === 'primary' ? ' dsh-maker-auth-primary' : ''}${kind === 'danger' ? ' dsh-maker-auth-danger' : ''}${className ? ` ${className}` : ''}`,
-    }, label);
+    return h(
+      'button',
+      {
+        ...props,
+        type,
+        className: `dsh-maker-auth-button${kind === 'primary' ? ' dsh-maker-auth-primary' : ''}${kind === 'danger' ? ' dsh-maker-auth-danger' : ''}${className ? ` ${className}` : ''}`,
+      },
+      label
+    );
   }
 
   function statusRow(label, value, tone = 'muted', valueProps = {}) {
-    return h('div', { className: 'dsh-maker-auth-status-row', key: label },
+    return h(
+      'div',
+      { className: 'dsh-maker-auth-status-row', key: label },
       h('dt', null, label),
-      h('dd', { ...valueProps, className: `dsh-maker-auth-tone-${tone}` }, value));
+      h('dd', { ...valueProps, className: `dsh-maker-auth-tone-${tone}` }, value)
+    );
   }
 
   return function MakerTokenPanelView(props) {
     const {
-      t, status, draft, reveal, busy, notice, loadError, confirmingClear, inputId,
-      onDraftChange, onToggleReveal, onSave, onClearRequest, onClearConfirm,
-      onClearCancel, onCheck, onRetry,
+      t,
+      status,
+      draft,
+      reveal,
+      busy,
+      notice,
+      loadError,
+      confirmingClear,
+      inputId,
+      onDraftChange,
+      onToggleReveal,
+      onSave,
+      onClearRequest,
+      onClearConfirm,
+      onClearCancel,
+      onCheck,
+      onRetry,
+      onStartLogin,
+      onCancelLogin,
     } = props;
     const disabled = Boolean(busy) || !status;
     const inputDisabled = disabled || !status.writable;
@@ -526,108 +645,231 @@ function createMakerTokenPanelView(React) {
     const invalidConfiguration = status?.configuration === 'invalid';
     const canClear = configured || invalidConfiguration;
     const checkedAt = status?.lastCheckedAt || status?.check?.checkedAt || null;
-    const checkCode = status?.check?.code && status.check.code !== 'valid'
-      ? t('checkCode', { code: status.check.code })
-      : null;
+    const checkCode =
+      status?.check?.code && status.check.code !== 'valid'
+        ? t('checkCode', { code: status.check.code })
+        : null;
     const actualValue = statusText(status, busy, t);
-    const primaryText = busy === 'save'
-      ? t(configured ? 'replacing' : 'saving')
-      : t(configured ? 'replaceToken' : 'saveToken');
+    const primaryText =
+      busy === 'save'
+        ? t(configured ? 'replacing' : 'saving')
+        : t(configured ? 'replaceToken' : 'saveToken');
     const sourceText = status
       ? `${t(SOURCE_LABELS[status.source] || 'sourceNone')}${status.environmentVariable ? ` (${status.environmentVariable})` : ''}`
       : '—';
 
-    return h('section', {
-      className: 'dsh-maker-auth-root',
-      'aria-busy': Boolean(busy),
-      'aria-labelledby': `${inputId}-title`,
-    },
-    h('style', null, STYLES),
-    h('header', { className: 'dsh-maker-auth-header' },
-      h('h2', { id: `${inputId}-title`, className: 'dsh-maker-auth-title' }, t('title')),
-      h('p', { className: 'dsh-maker-auth-subtitle' }, t('subtitle'))),
-    notice ? h('div', {
-      className: `dsh-maker-auth-notice dsh-maker-auth-notice-${notice.kind}`,
-      role: notice.kind === 'error' ? 'alert' : 'status',
-      'aria-live': notice.kind === 'error' ? 'assertive' : 'polite',
-    }, notice.text) : null,
-    loadError ? h('div', { className: 'dsh-maker-auth-unavailable', role: 'alert' },
-      h('p', null, loadError),
-      actionButton({ disabled: Boolean(busy), onClick: onRetry }, t('retry'))) : null,
-    h('dl', { className: 'dsh-maker-auth-status-list' },
-      statusRow(t('configured'), status
-        ? t(invalidConfiguration ? 'configuredInvalid' : configured ? 'configuredYes' : 'configuredNo')
-        : '—',
-      status ? (invalidConfiguration ? 'error' : configured ? 'success' : 'muted') : 'muted'),
-      statusRow(t('source'), sourceText),
-      statusRow(t('lastChecked'), formatDateTime(checkedAt) || t('neverChecked')),
-      statusRow(t('scheduledExpiry'), formatDateTime(status?.scheduledExpiresAt) || t('noExpiry')),
-      statusRow(t('actualStatus'), checkCode ? `${actualValue} (${checkCode})` : actualValue,
-        statusTone(status, busy), { role: 'status', 'aria-live': 'polite' })),
-    status && !status.bridgeAvailable
-      ? h('p', { className: 'dsh-maker-auth-readonly', role: 'status' }, t('bridgeUnavailableHint'))
-      : status && !status.writable
-        ? h('p', { className: 'dsh-maker-auth-readonly' }, t('readOnly'))
-        : null,
-    !status && !loadError ? h('p', { className: 'dsh-maker-auth-loading', role: 'status' }, t('loading')) : null,
-    h('form', {
-      className: 'dsh-maker-auth-form',
-      autoComplete: 'off',
-      onSubmit: (event) => {
-        event.preventDefault();
-        onSave();
+    return h(
+      'section',
+      {
+        className: 'dsh-maker-auth-root',
+        'aria-busy': Boolean(busy),
+        'aria-labelledby': `${inputId}-title`,
       },
-    },
-    h('div', { className: 'dsh-maker-auth-field' },
-      h('label', { htmlFor: inputId, className: 'dsh-maker-auth-label' }, t('tokenLabel')),
-      h('div', { className: 'dsh-maker-auth-input-row' },
-        h('input', {
-          id: inputId,
-          className: 'dsh-maker-auth-input',
-          // Only the newly typed draft is controlled. Saved Host data has no token field.
-          type: reveal ? 'text' : 'password',
-          value: draft,
-          placeholder: t(configured ? 'replacePlaceholder' : 'tokenPlaceholder'),
-          autoComplete: 'new-password',
-          autoCapitalize: 'none',
-          autoCorrect: 'off',
-          spellCheck: false,
-          maxLength: 16_384,
-          required: true,
-          disabled: inputDisabled,
-          'aria-describedby': `${inputId}-hint`,
-          onChange: (event) => onDraftChange(event.currentTarget.value),
-        }),
-        actionButton({
-          className: 'dsh-maker-auth-reveal',
-          disabled: inputDisabled,
-          onClick: onToggleReveal,
-          'aria-pressed': reveal,
-          'aria-controls': inputId,
-        }, t(reveal ? 'hideToken' : 'showToken'))),
-      h('p', { id: `${inputId}-hint`, className: 'dsh-maker-auth-hint' }, t('tokenHelp'))),
-    h('div', { className: 'dsh-maker-auth-actions' },
-      actionButton({
-        kind: 'primary',
-        type: 'submit',
-        disabled: inputDisabled || !draft.trim(),
-        onClick: undefined,
-      }, primaryText),
-      canClear ? actionButton({
-        kind: 'danger',
-        disabled: disabled || !status.writable,
-        onClick: onClearRequest,
-      }, busy === 'clear' ? t('clearing') : t('clearToken')) : null,
-      actionButton({
-        disabled: disabled || !configured,
-        onClick: onCheck,
-      }, busy === 'check' ? t('checking') : t('checkNow')))),
-    confirmingClear && canClear ? h('div', { className: 'dsh-maker-auth-confirm', role: 'group', 'aria-live': 'polite', 'aria-label': t('clearToken') },
-      h('p', null, t('clearConfirm')),
-      h('div', { className: 'dsh-maker-auth-actions' },
-        actionButton({ kind: 'danger', disabled: Boolean(busy) || !status.writable, onClick: onClearConfirm },
-          busy === 'clear' ? t('clearing') : t('confirmClear')),
-        actionButton({ disabled: Boolean(busy), onClick: onClearCancel }, t('cancel')))) : null);
+      h('style', null, STYLES),
+      h(
+        'header',
+        { className: 'dsh-maker-auth-header' },
+        h('h2', { id: `${inputId}-title`, className: 'dsh-maker-auth-title' }, t('title')),
+        h('p', { className: 'dsh-maker-auth-subtitle' }, t('subtitle'))
+      ),
+      notice
+        ? h(
+            'div',
+            {
+              className: `dsh-maker-auth-notice dsh-maker-auth-notice-${notice.kind}`,
+              role: notice.kind === 'error' ? 'alert' : 'status',
+              'aria-live': notice.kind === 'error' ? 'assertive' : 'polite',
+            },
+            notice.text
+          )
+        : null,
+      loadError
+        ? h(
+            'div',
+            { className: 'dsh-maker-auth-unavailable', role: 'alert' },
+            h('p', null, loadError),
+            actionButton({ disabled: Boolean(busy), onClick: onRetry }, t('retry'))
+          )
+        : null,
+      h(
+        'dl',
+        { className: 'dsh-maker-auth-status-list' },
+        statusRow(
+          t('configured'),
+          status
+            ? t(
+                invalidConfiguration
+                  ? 'configuredInvalid'
+                  : configured
+                    ? 'configuredYes'
+                    : 'configuredNo'
+              )
+            : '—',
+          status ? (invalidConfiguration ? 'error' : configured ? 'success' : 'muted') : 'muted'
+        ),
+        statusRow(t('source'), sourceText),
+        statusRow(t('lastChecked'), formatDateTime(checkedAt) || t('neverChecked')),
+        statusRow(
+          t('scheduledExpiry'),
+          formatDateTime(status?.scheduledExpiresAt) || t('noExpiry')
+        ),
+        statusRow(
+          t('actualStatus'),
+          checkCode ? `${actualValue} (${checkCode})` : actualValue,
+          statusTone(status, busy),
+          { role: 'status', 'aria-live': 'polite' }
+        )
+      ),
+      status && !status.bridgeAvailable
+        ? h(
+            'p',
+            { className: 'dsh-maker-auth-readonly', role: 'status' },
+            t('bridgeUnavailableHint')
+          )
+        : status && !status.writable
+          ? h('p', { className: 'dsh-maker-auth-readonly' }, t('readOnly'))
+          : null,
+      !status && !loadError
+        ? h('p', { className: 'dsh-maker-auth-loading', role: 'status' }, t('loading'))
+        : null,
+      h(
+        'div',
+        { className: 'dsh-maker-auth-actions' },
+        actionButton(
+          {
+            kind: 'primary',
+            disabled: disabled || !status?.writable || Boolean(status?.login),
+            onClick: onStartLogin,
+            'aria-busy': Boolean(status?.login),
+          },
+          status?.login ? t('loginWaiting') : t(configured ? 'getNewToken' : 'getToken')
+        ),
+        status?.login
+          ? h(
+              React.Fragment,
+              null,
+              actionButton({ onClick: onCancelLogin }, t('loginCancel')),
+              h(
+                'a',
+                {
+                  className: 'dsh-maker-auth-authorize-link',
+                  href: status.login.authorizeUrl,
+                  target: '_blank',
+                  rel: 'noopener noreferrer',
+                },
+                t('openAuthorizationPage')
+              )
+            )
+          : null
+      ),
+      h(
+        'form',
+        {
+          className: 'dsh-maker-auth-form',
+          autoComplete: 'off',
+          onSubmit: (event) => {
+            event.preventDefault();
+            onSave();
+          },
+        },
+        h(
+          'div',
+          { className: 'dsh-maker-auth-field' },
+          h(
+            'label',
+            { htmlFor: inputId, className: 'dsh-maker-auth-label' },
+            t('manualTokenTitle')
+          ),
+          h(
+            'div',
+            { className: 'dsh-maker-auth-input-row' },
+            h('input', {
+              id: inputId,
+              className: 'dsh-maker-auth-input',
+              // Only the newly typed draft is controlled. Saved Host data has no token field.
+              type: reveal ? 'text' : 'password',
+              value: draft,
+              placeholder: t(configured ? 'replacePlaceholder' : 'tokenPlaceholder'),
+              autoComplete: 'new-password',
+              autoCapitalize: 'none',
+              autoCorrect: 'off',
+              spellCheck: false,
+              maxLength: 16_384,
+              required: true,
+              disabled: inputDisabled,
+              'aria-describedby': `${inputId}-hint`,
+              onChange: (event) => onDraftChange(event.currentTarget.value),
+            }),
+            actionButton(
+              {
+                className: 'dsh-maker-auth-reveal',
+                disabled: inputDisabled,
+                onClick: onToggleReveal,
+                'aria-pressed': reveal,
+                'aria-controls': inputId,
+              },
+              t(reveal ? 'hideToken' : 'showToken')
+            )
+          ),
+          h('p', { id: `${inputId}-hint`, className: 'dsh-maker-auth-hint' }, t('tokenHelp'))
+        ),
+        h(
+          'div',
+          { className: 'dsh-maker-auth-actions' },
+          actionButton(
+            {
+              kind: 'primary',
+              type: 'submit',
+              disabled: inputDisabled || !draft.trim(),
+              onClick: undefined,
+            },
+            primaryText
+          ),
+          canClear
+            ? actionButton(
+                {
+                  kind: 'danger',
+                  disabled: disabled || !status.writable,
+                  onClick: onClearRequest,
+                },
+                busy === 'clear' ? t('clearing') : t('clearToken')
+              )
+            : null,
+          actionButton(
+            {
+              disabled: disabled || !configured,
+              onClick: onCheck,
+            },
+            busy === 'check' ? t('checking') : t('checkNow')
+          )
+        )
+      ),
+      confirmingClear && canClear
+        ? h(
+            'div',
+            {
+              className: 'dsh-maker-auth-confirm',
+              role: 'group',
+              'aria-live': 'polite',
+              'aria-label': t('clearToken'),
+            },
+            h('p', null, t('clearConfirm')),
+            h(
+              'div',
+              { className: 'dsh-maker-auth-actions' },
+              actionButton(
+                {
+                  kind: 'danger',
+                  disabled: Boolean(busy) || !status.writable,
+                  onClick: onClearConfirm,
+                },
+                busy === 'clear' ? t('clearing') : t('confirmClear')
+              ),
+              actionButton({ disabled: Boolean(busy), onClick: onClearCancel }, t('cancel'))
+            )
+          )
+        : null
+    );
   };
 }
 
@@ -679,10 +921,84 @@ function createMakerTokenSettings(React) {
       };
     }, [reload]);
 
+    React.useEffect(() => {
+      const attemptId = status?.login?.attemptId;
+      if (!attemptId) return undefined;
+      let stopped = false;
+      async function poll() {
+        try {
+          const api = await requireApi();
+          const next = await invokeMakerAuth(api, 'getStatus');
+          if (stopped || next.login?.attemptId === attemptId) return;
+          if (next.login) return;
+          setStatus(next);
+          if (next.configured) {
+            setNotice({ kind: 'success', text: t('loginSuccess') });
+          } else if (next.loginError) {
+            setNotice({
+              kind: next.loginError === 'login-cancelled' ? 'info' : 'error',
+              text: authErrorFeedback(next.loginError, t, 'loginFailed'),
+            });
+          }
+        } catch (error) {
+          if (!stopped)
+            setNotice({ kind: 'error', text: authErrorFeedback(error, t, 'loginFailed') });
+        }
+      }
+      const timer = setInterval(() => {
+        void poll();
+      }, 2_000);
+      return () => {
+        stopped = true;
+        clearInterval(timer);
+      };
+    }, [status?.login?.attemptId, t]);
+
     async function requireApi() {
-      const api = apiRef.current || await acquireApi();
+      const api = apiRef.current || (await acquireApi());
       if (!api) throw new MakerAuthClientError('backend_unavailable');
       return api;
+    }
+
+    async function startLogin() {
+      if (!status?.writable || status.login || runnerRef.current.active) return;
+      await runnerRef.current.run('login', async () => {
+        if (mounted.current) {
+          setNotice(null);
+          setConfirmingClear(false);
+        }
+        try {
+          const api = await requireApi();
+          const next = await invokeMakerAuth(api, 'startLogin');
+          if (!mounted.current) return;
+          setStatus(next);
+          setLoadError('');
+          if (next.configured && !next.login)
+            setNotice({ kind: 'success', text: t('loginSuccess') });
+        } catch (error) {
+          if (mounted.current) {
+            const code = canonicalErrorCode(error);
+            setNotice({
+              kind: code === 'login_cancelled' ? 'info' : 'error',
+              text: authErrorFeedback(error, t, 'loginFailed'),
+            });
+          }
+        }
+      });
+    }
+
+    async function cancelLogin() {
+      if (runnerRef.current.active !== 'login') return;
+      try {
+        const api = await requireApi();
+        const next = await invokeMakerAuth(api, 'cancelLogin', {
+          attemptId: status.login?.attemptId,
+        });
+        if (mounted.current) setStatus(next);
+      } catch (error) {
+        if (mounted.current)
+          setNotice({ kind: 'error', text: authErrorFeedback(error, t, 'loginFailed') });
+      }
     }
 
     async function save() {
@@ -709,17 +1025,22 @@ function createMakerTokenSettings(React) {
           setLoadError('');
           setNotice({ kind: 'success', text: t(replacing ? 'replaced' : 'saved') });
         } catch (error) {
-          if (mounted.current) setNotice({
-            kind: 'error',
-            text: authErrorFeedback(error, t, replacing ? 'replaceFailed' : 'saveFailed'),
-          });
+          if (mounted.current)
+            setNotice({
+              kind: 'error',
+              text: authErrorFeedback(error, t, replacing ? 'replaceFailed' : 'saveFailed'),
+            });
         }
       });
     }
 
     async function clear() {
-      if ((!status?.configured && status?.configuration !== 'invalid')
-        || !status.writable || runnerRef.current.active) return;
+      if (
+        (!status?.configured && status?.configuration !== 'invalid') ||
+        !status.writable ||
+        runnerRef.current.active
+      )
+        return;
       await runnerRef.current.run('clear', async () => {
         if (mounted.current) {
           setNotice(null);
@@ -735,7 +1056,8 @@ function createMakerTokenSettings(React) {
           setConfirmingClear(false);
           setNotice({ kind: 'success', text: t('cleared') });
         } catch (error) {
-          if (mounted.current) setNotice({ kind: 'error', text: authErrorFeedback(error, t, 'clearFailed') });
+          if (mounted.current)
+            setNotice({ kind: 'error', text: authErrorFeedback(error, t, 'clearFailed') });
         }
       });
     }
@@ -761,24 +1083,47 @@ function createMakerTokenSettings(React) {
             setNotice({ kind: 'error', text: t('checkErrorNotice') });
           }
         } catch (error) {
-          if (mounted.current) setNotice({ kind: 'error', text: authErrorFeedback(error, t, 'checkRequestFailed') });
+          if (mounted.current)
+            setNotice({ kind: 'error', text: authErrorFeedback(error, t, 'checkRequestFailed') });
         }
       });
     }
 
     return h(PanelView, {
-      t, status, draft, reveal, busy, notice, loadError, confirmingClear, inputId,
+      t,
+      status,
+      draft,
+      reveal,
+      busy,
+      notice,
+      loadError,
+      confirmingClear,
+      inputId,
       onDraftChange: setDraft,
       onToggleReveal: () => setReveal((current) => !current),
-      onSave: () => { void save(); },
+      onSave: () => {
+        void save();
+      },
       onClearRequest: () => {
         setNotice(null);
         setConfirmingClear(true);
       },
-      onClearConfirm: () => { void clear(); },
+      onClearConfirm: () => {
+        void clear();
+      },
       onClearCancel: () => setConfirmingClear(false),
-      onCheck: () => { void check(); },
-      onRetry: () => { void reload(); },
+      onCheck: () => {
+        void check();
+      },
+      onRetry: () => {
+        void reload();
+      },
+      onStartLogin: () => {
+        void startLogin();
+      },
+      onCancelLogin: () => {
+        void cancelLogin();
+      },
     });
   };
 }
@@ -799,7 +1144,11 @@ function createMakerClientPlugin(React) {
 
     render() {
       if (this.state.failed) {
-        return h('p', { className: 'dsh-maker-auth-error-boundary', role: 'alert' }, this.props.t('renderError'));
+        return h(
+          'p',
+          { className: 'dsh-maker-auth-error-boundary', role: 'alert' },
+          this.props.t('renderError')
+        );
       }
       return this.props.children;
     }
@@ -810,14 +1159,23 @@ function createMakerClientPlugin(React) {
     apply(ctx) {
       // ClientRemote.$mount owns its registration effect on this same ctx.
       const acquireApi = createMakerAuthApiProvider(ctx);
-      ctx.effect(() => ctx.locale.register(LOCALE_NAMESPACE, { zh, en }), 'maker: auth dictionaries');
-      ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
-        name: 'plugins.bundle.config',
-        key: PACKAGE_NAME,
-        locale: LOCALE_NAMESPACE,
-      }, ({ t, view }) => view === 'page'
-        ? h(MakerAuthRenderBoundary, { t }, h(Settings, { t, acquireApi }))
-        : null));
+      ctx.effect(
+        () => ctx.locale.register(LOCALE_NAMESPACE, { zh, en }),
+        'maker: auth dictionaries'
+      );
+      ctx.slots.inject('plugins.bundle.config', () =>
+        ctx.slots.register(
+          {
+            name: 'plugins.bundle.config',
+            key: PACKAGE_NAME,
+            locale: LOCALE_NAMESPACE,
+          },
+          ({ t, view }) =>
+            view === 'page'
+              ? h(MakerAuthRenderBoundary, { t }, h(Settings, { t, acquireApi }))
+              : null
+        )
+      );
     },
   };
 }
@@ -861,6 +1219,7 @@ const STYLES = `
 .dsh-maker-auth-danger { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
 .dsh-maker-auth-button:focus-visible, .dsh-maker-auth-input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 .dsh-maker-auth-button:disabled, .dsh-maker-auth-input:disabled { opacity: 0.55; cursor: not-allowed; }
+.dsh-maker-auth-authorize-link { display: inline-flex; align-items: center; min-height: 34px; color: var(--dsw-alias-brand-primary); text-decoration: underline; overflow-wrap: anywhere; }
 .dsh-maker-auth-error-boundary { color: var(--dsw-alias-state-error-primary); }
 @media (max-width: 520px) {
   .dsh-maker-auth-status-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
